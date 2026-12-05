@@ -1,0 +1,66 @@
+package io.solaris.truckernav;
+
+import java.util.Arrays;
+import java.util.List;
+
+public final class NavigationTest {
+    public static void main(String[] args) {
+        List<NavigationRoute.Point> decoded = FlexiblePolyline.decode("BFoz5xJ67i1B1B7PzIhaxL7Y");
+        check(decoded.size() == 4, "HERE example length");
+        check(Math.abs(decoded.get(0).lat - 50.10228) < 1e-6, "HERE example first latitude");
+        check(Math.abs(decoded.get(3).lng - 8.68752) < 1e-6, "HERE example last longitude");
+        try {
+            FlexiblePolyline.decode("BFoz5xJ6");
+            throw new AssertionError("Truncated polyline accepted");
+        } catch (IllegalArgumentException expected) { }
+
+        List<NavigationRoute.Point> points = Arrays.asList(point(0, 0), point(75, 0), point(150, 0),
+                point(150, 75), point(150, 150));
+        List<NavigationRoute.Turn> turns = Arrays.asList(turn(0, "depart"), turn(2, "turn"), turn(4, "arrive"));
+        NavigationRoute route = new NavigationRoute("fixture", points, turns, true);
+        check(route.canGuide(), "PA route can guide");
+        check(!new NavigationRoute("fixture", points, turns, false).canGuide(), "outside or unknown PA coverage blocked");
+        RouteProgress gps = new RouteProgress(route);
+        check(gps.fix(point(150, 90), 8, 90, 10, 1000).turn == null, "cannot start mid-route");
+        check(gps.fix(point(0, 0), 50, 0, 8, 2000).turn == null, "bad accuracy holds turns");
+        check(gps.fix(point(0, 0), 8, 180, 10, 3000).turn == null, "opposite heading rejected");
+        check(gps.fix(point(2, 0), 8, 0, 10, 4000).meters > 140, "distance to first turn");
+        check(gps.fix(point(28, 0), 8, 0, 12, 6000).meters < 125, "GPS distance decreases");
+        check(gps.fix(point(70, 0), 8, 0, 16, 8000).meters < 85, "continues through adjacent route points");
+        check(gps.fix(point(110, 0), 8, 0, 15, 10000).meters < 45, "approaches turn");
+        check(gps.fix(point(150, 4), 8, 90, 15, 13000).turn.kind.equals("turn"), "current turn is shown");
+        check(gps.fix(point(150, 42), 8, 90, 16, 15000).turn.kind.equals("arrive"), "advance after turn");
+        gps.fix(point(150, 80), 8, 90, 16, 17000);
+        gps.fix(point(150, 118), 8, 90, 16, 19000);
+        check(gps.fix(point(150, 144), 8, 90, 10, 21000).arrived, "arrival detected");
+
+        RouteProgress missed = new RouteProgress(route);
+        missed.fix(point(1, 0), 8, 0, 10, 1000);
+        check(missed.fix(point(15, 90), 8, 90, 10, 2000).turn == null, "withhold directions on first off-route fix");
+        missed.fix(point(22, 105), 8, 90, 10, 3000);
+        check(missed.fix(point(40, 120), 8, 90, 10, 4000).stop, "persistent deviation stops");
+        RouteProgress gap = new RouteProgress(route);
+        gap.fix(point(0, 0), 8, 0, 10, 1000);
+        check(gap.fix(point(14, 0), 8, 0, 10, 14000).stop, "stale progress cannot resume automatically");
+
+        List<NavigationRoute.Point> overlap = Arrays.asList(point(0, 0), point(30, 0), point(30, 4),
+                point(0, 4), point(0, 65));
+        RouteProgress ambiguous = new RouteProgress(new NavigationRoute("overlap", overlap,
+                Arrays.asList(turn(1, "turn"), turn(4, "arrive")), true));
+        check(ambiguous.fix(point(4, 2), 10, Double.NaN, 0, 1000).turn == null, "ambiguous overlap holds turns");
+        System.out.println("Passed: HERE geometry and synthetic GPS replay, including deviation and arrival.");
+    }
+
+    private static NavigationRoute.Point point(double north, double east) {
+        return new NavigationRoute.Point(40 + north / NavigationRoute.METERS_PER_LAT_DEGREE,
+                -78 + east / NavigationRoute.lngScale(40));
+    }
+
+    private static NavigationRoute.Turn turn(int index, String action) {
+        return new NavigationRoute.Turn(index, action, action + " test");
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

@@ -1,28 +1,44 @@
 # TruckerNav
 
-Android 8.0+ route preview for Pennsylvania box trucks. Save the loaded height,
-actual loaded weight, gross vehicle weight rating (GVWR), and bumper-to-bumper
-length of one truck on the device. Use the manufacturer’s GVWR, not the payload
-capacity. The app rejects a loaded weight greater than the GVWR.
-Profiles accept heights up to 16 ft and overall lengths up to 26 ft. The app
-blocks normal route previews above 13 ft 6 in pending a permit-routing workflow.
+Android 8.0+ route previews and an experimental foreground GPS test for
+Pennsylvania box trucks. Save loaded height, actual loaded weight, gross
+vehicle weight rating (GVWR), and bumper-to-bumper length on the device.
+Profiles accept heights up to 16 ft and overall lengths up to 26 ft. Standard
+routing is blocked above 13 ft 6 in pending a permit-routing workflow.
+Enter the manufacturer's GVWR, not payload capacity. The app rejects an
+actual loaded weight greater than the GVWR.
 
-To preview a route, enter both full Pennsylvania street addresses and a HERE
-API key with Geocoding and Search and Routing v8 access. The app sends the
-addresses and relevant truck dimensions to HERE over HTTPS. The trip’s actual
-weight is sent as `vehicle[currentWeight]` and the GVWR as `vehicle[grossWeight]`.
-It uses the key for
-the current screen session only. Standard routing requests use truck mode and
-block returned critical notices and vehicle restriction violations.
-Route previews request HERE's polyline because it is required for directions.
-HTTP errors identify the failed lookup or routing step without showing the API
-key, addresses, or raw provider response. For HTTP 400, share the error and HERE
-reference if one appears rather than replacing your key.
+## Try live guidance as a passenger
 
-This build provides a directions list. It does not independently verify
-clearance coverage or sharp curves, enforce the state line between endpoints,
-or offer live GPS guidance, voice, automatic rerouting, or permit routes.
-Follow posted restrictions and use approved permit routes where applicable.
+1. Park near the start of a short route you already know. Enter both complete
+   Pennsylvania street addresses, the measured truck details, and your key
+   with HERE Geocoding and Search and HERE Routing v8 enabled.
+2. Tap **Preview truck route**, then **Start GPS test**, and grant **Precise**
+   location while using the app. The test button is shown only for a route
+   HERE marks as fully in Pennsylvania and with usable geometry and directions.
+3. Keep the app in the foreground. The next maneuver and its distance update
+   from Android GPS. If an offline English Android text-to-speech voice is
+   installed, it announces approaching turns. If the app loses confidence in
+   the position, it withholds turns; it ends on a sustained deviation, signal
+   loss, arrival, or when it leaves the foreground. Tap **End GPS test** to
+   stop at any time. After a deviation, stop safely before previewing again.
+
+This is a text and voice test, not a production navigation system. It uses
+route-only GPS projection, which can confuse parallel roads and intersections.
+Do not use it as your only navigation aid. Follow posted signs and permit
+conditions. There is no moving map, automatic rerouting, background guidance,
+independent validation of local restrictions, sharp-curve avoidance, or permit
+routing.
+
+## Data and routing
+
+The app sends the entered addresses and relevant truck dimensions and weights
+to HERE over HTTPS. Live GPS fixes are matched locally and are not uploaded.
+The API key is used only for the current screen session. The actual loaded
+weight is sent as `vehicle[currentWeight]` and GVWR as `vehicle[grossWeight]`.
+Route requests use truck mode, ask for directions, geometry, and state spans,
+and reject provider restriction violations. HTTP errors identify the affected
+step without showing the key, addresses, or full provider response.
 
 ## Build the debug APK
 
@@ -32,7 +48,10 @@ Use a JDK, Android SDK Platform 35, Android SDK Build Tools 35.0.0, and the
 `out/TruckerNav-debug.apk`. Keep `out/debug.keystore` private and reuse it
 when building updates for installs signed with that key.
 
-## Run offline regression tests
+## Tests
 
-Run `bash test.sh` with a JDK. It checks the HERE preview parameters,
-profile limits, and HTTP diagnostics without a HERE key.
+Run `bash test.sh` with a JDK. Tests cover HERE request settings, profile
+boundaries, HTTP diagnostics, polyline decoding, and synthetic GPS replay.
+Set `JSON_JAR` to a JVM copy of org.json to also run the HERE response
+parser fixtures. Neither suite needs an API key. They do not replace testing
+with a phone, a live route, and a known posted restriction.

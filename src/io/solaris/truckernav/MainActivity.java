@@ -1,6 +1,11 @@
 package io.solaris.truckernav;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.pm.PackageManager;
+import android.view.View;
+import android.view.WindowManager;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -28,12 +33,20 @@ public final class MainActivity extends Activity {
     private EditText lengthInches;
     private EditText loadedWeight;
     private EditText ratedWeight;
+    private LinearLayout setupPanel, guidancePanel;
+    private ScrollView scroll;
+    private Button startGuidance;
+    private TextView liveResult;
+    private NavigationRoute plannedRoute;
+    private LiveGuidance guidance;
+    private int inputRevision;
+    private static final int GPS_PERMISSION = 17;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
         preferences = getSharedPreferences("truck", MODE_PRIVATE);
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.rgb(16, 23, 30));
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
             int top;
@@ -53,7 +66,11 @@ public final class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(22), dp(20), dp(22), dp(28));
         content.setFocusableInTouchMode(true);
-        scroll.addView(content);
+        setupPanel = content;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.addView(setupPanel);
+        scroll.addView(root);
         setContentView(scroll);
 
         text("TruckerNav", 34, true);
@@ -76,8 +93,48 @@ public final class MainActivity extends Activity {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, null);
         key.setSaveEnabled(false);
         Button plan = button("Preview truck route");
+        startGuidance = button("Start GPS test");
+        startGuidance.setVisibility(View.GONE);
         result = text("", 17, false);
         result.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        guidancePanel = new LinearLayout(this);
+        guidancePanel.setOrientation(LinearLayout.VERTICAL);
+        guidancePanel.setPadding(dp(22), dp(20), dp(22), dp(28));
+        guidancePanel.setVisibility(View.GONE);
+        root.addView(guidancePanel);
+        content = guidancePanel;
+        text("TruckerNav · GPS test", 27, true);
+        text("Test as a passenger on a known route. Follow posted signs. "
+                + "Keep this screen open; no automatic rerouting.", 15, false);
+        liveResult = text("", 25, true);
+        button("End GPS test").setOnClickListener(view -> stopGuidance("GPS test ended."));
+        content = setupPanel;
+
+        for (EditText field : new EditText[]{heightFeet, heightInches, lengthFeet, lengthInches,
+                loadedWeight, ratedWeight, origin, destination, key}) {
+            field.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                    inputRevision++;
+                    if (plannedRoute != null) {
+                        plannedRoute = null;
+                        startGuidance.setVisibility(View.GONE);
+                        result.setText("Trip details changed. Preview the route again.");
+                    }
+                }
+                @Override public void afterTextChanged(android.text.Editable text) {}
+            });
+        }
+        startGuidance.setOnClickListener(view -> {
+            if (plannedRoute == null || !plannedRoute.canGuide()) return;
+            new AlertDialog.Builder(this).setTitle("Start experimental GPS test?")
+                    .setMessage("Test as a passenger on a known route. The app keeps your live GPS fixes on this phone, "
+                            + "gives no background guidance, and stops rather than rerouting if you leave the route. "
+                            + "Never use this test as your only navigation aid.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Start test", (dialog, which) -> requestGuidance()).show();
+        });
 
         save.setOnClickListener(view -> {
             try {
@@ -97,6 +154,8 @@ public final class MainActivity extends Activity {
             }
         });
         plan.setOnClickListener(view -> {
+            plannedRoute = null;
+            startGuidance.setVisibility(View.GONE);
             try {
                 TruckProfile truck = profile();
                 if (truck.requiresHeightPermit()) {
@@ -108,12 +167,16 @@ public final class MainActivity extends Activity {
                 if (start.isEmpty() || end.isEmpty() || credential.isEmpty()) {
                     throw new IllegalArgumentException("Enter both Pennsylvania addresses and a HERE API key.");
                 }
+                final int requestRevision = inputRevision;
                 plan.setEnabled(false);
                 result.setText("Checking mapped truck restrictions…");
                 worker.execute(() -> {
                     String message;
+                    NavigationRoute route = null;
                     try {
-                        message = HereRouting.preview(start, end, truck, credential);
+                        route = HereRouting.preview(start, end, truck, credential);
+                        message = route.preview + (route.pennsylvania && !route.canGuide()
+                                ? "\n\nGPS test unavailable for these directions." : "");
                     } catch (IOException error) {
                         message = error.getClass() == IOException.class
                                 ? error.getMessage() : "Could not reach the routing service. Check your connection.";
@@ -121,10 +184,15 @@ public final class MainActivity extends Activity {
                         message = "The routing service returned an unreadable response.";
                     }
                     String preview = message;
+                    NavigationRoute completedRoute = route;
                     runOnUiThread(() -> {
                         if (!isDestroyed()) {
                             plan.setEnabled(true);
-                            result.setText(preview);
+                            boolean current = requestRevision == inputRevision;
+                            plannedRoute = current ? completedRoute : null;
+                            startGuidance.setVisibility(plannedRoute != null && plannedRoute.canGuide()
+                                    ? View.VISIBLE : View.GONE);
+                            result.setText(current ? preview : "Trip details changed. Preview the route again.");
                             result.requestRectangleOnScreen(new android.graphics.Rect(0, 0, 1, dp(48)));
                         }
                     });
@@ -133,6 +201,59 @@ public final class MainActivity extends Activity {
                 result.setText(error.getMessage());
             }
         });
+    }
+
+    private void requestGuidance() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            startGps();
+        } else {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, GPS_PERMISSION);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != GPS_PERMISSION) return;
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            startGps();
+        } else {
+            result.setText("The GPS test needs precise location while the app is open.");
+        }
+    }
+
+    private void startGps() {
+        if (guidance != null || plannedRoute == null || !plannedRoute.canGuide()) return;
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(scroll.getWindowToken(), 0);
+        setupPanel.setVisibility(View.GONE);
+        guidancePanel.setVisibility(View.VISIBLE);
+        scroll.post(() -> scroll.scrollTo(0, 0));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        guidance = new LiveGuidance(this, plannedRoute, new LiveGuidance.Display() {
+            @Override public void show(String instruction) {
+                if (!instruction.contentEquals(liveResult.getText())) liveResult.setText(instruction);
+            }
+            @Override public void ended(String message) { stopGuidance(message); }
+        });
+        guidance.start();
+    }
+
+    private void stopGuidance(String message) {
+        if (guidance != null) guidance.stop();
+        guidance = null;
+        plannedRoute = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        guidancePanel.setVisibility(View.GONE);
+        setupPanel.setVisibility(View.VISIBLE);
+        startGuidance.setVisibility(View.GONE);
+        result.setText(message);
+        result.post(() -> result.requestRectangleOnScreen(new android.graphics.Rect(0, 0, 1, dp(44))));
+    }
+
+    @Override protected void onPause() {
+        if (guidance != null) stopGuidance("GPS test ended when the app left the foreground. Preview again to restart.");
+        super.onPause();
     }
 
     private TruckProfile profile() {

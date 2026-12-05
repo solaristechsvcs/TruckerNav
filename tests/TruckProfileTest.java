@@ -10,6 +10,7 @@ public final class TruckProfileTest {
                 "HERE action instructions must request route geometry");
         check("7258".equals(request.get("vehicle[currentWeight]")), "actual weight in kg");
         check("11794".equals(request.get("vehicle[grossWeight]")), "rated weight in kg");
+        check("countryCode,stateCode".equals(request.get("spans")), "route requests border spans");
         check("366".equals(request.get("vehicle[height]")), "height in cm");
         check("793".equals(request.get("vehicle[length]")), "length in cm");
 

@@ -9,11 +9,10 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.Map;
 
 final class HereRouting {
-    static String preview(String start, String end, TruckProfile truck, String key) throws Exception {
+    static NavigationRoute preview(String start, String end, TruckProfile truck, String key) throws Exception {
         if (truck.requiresHeightPermit()) {
             throw new IOException("A permit route is required above 13 ft 6 in.");
         }
@@ -29,44 +28,7 @@ final class HereRouting {
             request.appendQueryParameter(parameter.getKey(), parameter.getValue());
         }
 
-        JSONObject response = fetch(request.build(), "Truck route calculation");
-        rejectRestrictions(response);
-        JSONArray routes = response.getJSONArray("routes");
-        if (routes.length() == 0) {
-            throw new IOException("No truck route was returned.");
-        }
-
-        JSONObject route = routes.getJSONObject(0);
-        rejectRestrictions(route);
-        JSONArray sections = route.getJSONArray("sections");
-        long meters = 0;
-        long seconds = 0;
-        StringBuilder directions = new StringBuilder();
-        for (int index = 0; index < sections.length(); index++) {
-            JSONObject section = sections.getJSONObject(index);
-            rejectRestrictions(section);
-            if (!"truck".equals(section.getJSONObject("transport").getString("mode"))) {
-                throw new IOException("The provider did not return a truck-only route.");
-            }
-            JSONObject summary = section.getJSONObject("summary");
-            meters += summary.getLong("length");
-            seconds += summary.getLong("duration");
-            JSONArray actions = section.getJSONArray("actions");
-            for (int step = 0; step < actions.length(); step++) {
-                String instruction = actions.getJSONObject(step).optString("instruction").trim();
-                if (!instruction.isEmpty()) {
-                    directions.append("• ").append(instruction).append('\n');
-                }
-            }
-        }
-        if (directions.length() == 0) {
-            throw new IOException("The provider returned no directions.");
-        }
-        return String.format(Locale.US,
-                "%.1f mi · %d min\n\nPreview only. Endpoints are in Pennsylvania. "
-                + "The route may cross state lines. Sharp curves and clearance coverage are not independently verified. "
-                + "Follow posted restrictions.\n\n%s",
-                meters / 1609.344, Math.round(seconds / 60.0), directions);
+        return HereRouteResponse.read(fetch(request.build(), "Truck route calculation"));
     }
 
     private static String locate(String address, String key, String stage) throws Exception {
@@ -89,20 +51,6 @@ final class HereRouting {
         }
         JSONObject point = place.getJSONObject("position");
         return point.getDouble("lat") + "," + point.getDouble("lng");
-    }
-
-    private static void rejectRestrictions(JSONObject object) throws Exception {
-        JSONArray notices = object.optJSONArray("notices");
-        if (notices == null) {
-            return;
-        }
-        for (int index = 0; index < notices.length(); index++) {
-            JSONObject notice = notices.getJSONObject(index);
-            String code = notice.optString("code").toLowerCase(Locale.ROOT);
-            if (!"info".equalsIgnoreCase(notice.optString("severity")) || code.contains("violat")) {
-                throw new IOException("Route blocked. " + notice.optString("title", "The provider flagged a restriction."));
-            }
-        }
     }
 
     private static JSONObject fetch(Uri endpoint, String stage) throws Exception {
