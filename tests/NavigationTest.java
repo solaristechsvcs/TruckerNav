@@ -19,6 +19,15 @@ public final class NavigationTest {
         List<NavigationRoute.Turn> turns = Arrays.asList(turn(0, "depart"), turn(2, "turn"), turn(4, "arrive"));
         NavigationRoute route = new NavigationRoute("fixture", points, turns, true);
         check(route.canGuide(), "PA route can guide");
+        StartFix start = StartFix.from(40.0, -78.0, 12f, 5_000, 6_000);
+        check(start != null && "40.000000,-78.000000".equals(start.waypoint()), "coordinate is the HERE origin");
+        check(start.nearRouteStart(route), "selected fix matches route origin");
+        check(!StartFix.from(41, -78, 12f, 5_000, 6_000).nearRouteStart(route),
+                "large provider snap cannot start GPS guidance");
+        check(StartFix.from(40, -78, 70f, 5_000, 6_000) == null, "low quality start rejected");
+        check(StartFix.from(40, -78, 12f, 5_000, 20_000) == null, "stale device reading rejected");
+        check(StartFix.from(40, -78, 12f, 8_000, 6_000) == null, "future device reading rejected");
+        check(start.usableForPreview(94_999) && !start.usableForPreview(95_001), "selected fix expires for preview");
         check(!new NavigationRoute("fixture", points, turns, false).canGuide(), "outside or unknown PA coverage blocked");
         RouteProgress gps = new RouteProgress(route);
         check(gps.fix(point(150, 90), 8, 90, 10, 1000).turn == null, "cannot start mid-route");

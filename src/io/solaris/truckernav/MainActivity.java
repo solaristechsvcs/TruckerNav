@@ -11,6 +11,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.view.WindowInsets;
 import android.widget.Button;
@@ -41,6 +42,12 @@ public final class MainActivity extends Activity {
     private LiveGuidance guidance;
     private int inputRevision;
     private static final int GPS_PERMISSION = 17;
+    private static final int GPS_START_PERMISSION = 18;
+    private StartLocationRequest startLocationRequest;
+    private StartFix gpsStart;
+    private Button useLocation, useAddress;
+    private EditText origin;
+    private TextView locationStatus;
 
     @Override
     public void onCreate(Bundle state) {
@@ -87,7 +94,14 @@ public final class MainActivity extends Activity {
         Button save = button("Save truck profile");
 
         text("Plan a trip", 23, true);
-        EditText origin = field("Start street address, city, PA ZIP", InputType.TYPE_CLASS_TEXT, null);
+        origin = field("Start street address, city, PA ZIP", InputType.TYPE_CLASS_TEXT, null);
+        useLocation = button("Use my location");
+        useAddress = button("Use street address instead");
+        useAddress.setVisibility(View.GONE);
+        locationStatus = text("If selected, your GPS start is sent to HERE when you preview the route.", 13, false);
+        locationStatus.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
+        useLocation.setOnClickListener(view -> requestStartLocation());
+        useAddress.setOnClickListener(view -> resetGpsStart());
         EditText destination = field("Destination street address, city, PA ZIP", InputType.TYPE_CLASS_TEXT, null);
         EditText key = field("HERE API key · used for this session",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, null);
@@ -116,12 +130,7 @@ public final class MainActivity extends Activity {
             field.addTextChangedListener(new android.text.TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
-                    inputRevision++;
-                    if (plannedRoute != null) {
-                        plannedRoute = null;
-                        startGuidance.setVisibility(View.GONE);
-                        result.setText("Trip details changed. Preview the route again.");
-                    }
+                    tripChanged();
                 }
                 @Override public void afterTextChanged(android.text.Editable text) {}
             });
@@ -157,6 +166,13 @@ public final class MainActivity extends Activity {
             plannedRoute = null;
             startGuidance.setVisibility(View.GONE);
             try {
+                if (startLocationRequest != null) {
+                    throw new IllegalArgumentException("Wait for the phone to find your starting location.");
+                }
+                StartFix selectedStart = gpsStart;
+                if (selectedStart != null && !selectedStart.usableForPreview(SystemClock.elapsedRealtime())) {
+                    throw new IllegalArgumentException("GPS start is stale. Tap Refresh my location before previewing.");
+                }
                 TruckProfile truck = profile();
                 if (truck.requiresHeightPermit()) {
                     throw new IllegalArgumentException("Above 13 ft 6 in. Use your approved permit route.");
@@ -164,17 +180,18 @@ public final class MainActivity extends Activity {
                 String start = value(origin);
                 String end = value(destination);
                 String credential = value(key);
-                if (start.isEmpty() || end.isEmpty() || credential.isEmpty()) {
-                    throw new IllegalArgumentException("Enter both Pennsylvania addresses and a HERE API key.");
+                if ((selectedStart == null && start.isEmpty()) || end.isEmpty() || credential.isEmpty()) {
+                    throw new IllegalArgumentException("Choose a GPS start or enter a start address, then enter a Pennsylvania destination and HERE key.");
                 }
                 final int requestRevision = inputRevision;
                 plan.setEnabled(false);
-                result.setText("Checking mapped truck restrictions…");
+                result.setText(selectedStart == null ? "Checking mapped truck restrictions…"
+                        : "Checking truck restrictions from your GPS start…");
                 worker.execute(() -> {
                     String message;
                     NavigationRoute route = null;
                     try {
-                        route = HereRouting.preview(start, end, truck, credential);
+                        route = HereRouting.preview(start, selectedStart, end, truck, credential);
                         message = route.preview + (route.pennsylvania && !route.canGuide()
                                 ? "\n\nGPS test unavailable for these directions." : "");
                     } catch (IOException error) {
@@ -203,6 +220,58 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void tripChanged() {
+        inputRevision++;
+        if (plannedRoute != null) {
+            plannedRoute = null;
+            startGuidance.setVisibility(View.GONE);
+            result.setText("Trip details changed. Preview the route again.");
+        }
+    }
+
+    private void requestStartLocation() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            findStartLocation();
+        } else {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, GPS_START_PERMISSION);
+        }
+    }
+
+    private void findStartLocation() {
+        resetGpsStart();
+        useLocation.setEnabled(false);
+        locationStatus.setText("Getting your current location…");
+        startLocationRequest = new StartLocationRequest(this, (fix, message) -> {
+            startLocationRequest = null;
+            useLocation.setEnabled(true);
+            if (fix == null) {
+                locationStatus.setText(message);
+                return;
+            }
+            gpsStart = fix;
+            origin.setEnabled(false);
+            useLocation.setText("Refresh my location");
+            useAddress.setVisibility(View.VISIBLE);
+            locationStatus.setText("GPS start ready (accuracy about "
+                    + Math.round(fix.accuracy * 3.28084) + " ft). Tap Preview truck route to send it to HERE.");
+            tripChanged();
+        });
+        startLocationRequest.start();
+    }
+
+    private void resetGpsStart() {
+        if (startLocationRequest != null) startLocationRequest.cancel();
+        startLocationRequest = null;
+        gpsStart = null;
+        origin.setEnabled(true);
+        useLocation.setEnabled(true);
+        useLocation.setText("Use my location");
+        useAddress.setVisibility(View.GONE);
+        locationStatus.setText("If selected, your GPS start is sent to HERE when you preview the route.");
+        tripChanged();
+    }
+
     private void requestGuidance() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             startGps();
@@ -214,6 +283,14 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == GPS_START_PERMISSION) {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                findStartLocation();
+            } else {
+                locationStatus.setText("Use Precise location while testing, or enter a start address.");
+            }
+            return;
+        }
         if (requestCode != GPS_PERMISSION) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             startGps();
@@ -252,6 +329,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (startLocationRequest != null) resetGpsStart();
         if (guidance != null) stopGuidance("GPS test ended when the app left the foreground. Preview again to restart.");
         super.onPause();
     }

@@ -10,11 +10,12 @@ actual loaded weight greater than the GVWR.
 
 ## Try live guidance as a passenger
 
-1. Park near the start of a short route you already know. Enter both complete
-   Pennsylvania street addresses, the measured truck details, and your key
-   with HERE Geocoding and Search and HERE Routing v8 enabled.
-2. Tap **Preview truck route**, then **Start GPS test**, and grant **Precise**
-   location while using the app. The test button is shown only for a route
+1. While parked at the beginning of a short route you know, enter the
+   measured truck details, a Pennsylvania destination address, and your HERE
+   key with Geocoding and Search and Routing v8 enabled.
+2. Tap **Use my location**, grant **Precise** location while using the app,
+   and wait for **GPS start ready**. Alternatively, enter a start address.
+   Tap **Preview truck route**, then **Start GPS test**. The test button is shown only for a route
    HERE marks as fully in Pennsylvania and with usable geometry and directions.
 3. Keep the app in the foreground. The next maneuver and its distance update
    from Android GPS. If an offline English Android text-to-speech voice is
@@ -32,8 +33,12 @@ routing.
 
 ## Data and routing
 
-The app sends the entered addresses and relevant truck dimensions and weights
-to HERE over HTTPS. Live GPS fixes are matched locally and are not uploaded.
+The app sends the entered addresses or explicitly selected GPS start, plus
+truck dimensions and weights, to HERE over HTTPS when you preview. If using
+GPS, HERE reverse geocoding checks the state but the coordinate, not the
+returned address, is used as the route origin. Start locations are not saved
+and expire 90 seconds after capture. During guidance, subsequent GPS fixes are
+matched locally and are not uploaded.
 The API key is used only for the current screen session. The actual loaded
 weight is sent as `vehicle[currentWeight]` and GVWR as `vehicle[grossWeight]`.
 Route requests use truck mode, ask for directions, geometry, and state spans,

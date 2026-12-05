@@ -9,15 +9,16 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Map;
 
 final class HereRouting {
-    static NavigationRoute preview(String start, String end, TruckProfile truck, String key) throws Exception {
+    static NavigationRoute preview(String start, StartFix gpsStart, String end, TruckProfile truck, String key) throws Exception {
         if (truck.requiresHeightPermit()) {
             throw new IOException("A permit route is required above 13 ft 6 in.");
         }
 
-        String origin = locate(start, key, "Start address lookup");
+        String origin = gpsStart == null ? locate(start, key, "Start address lookup") : verifyGpsStart(gpsStart, key);
         String destination = locate(end, key, "Destination address lookup");
         Uri.Builder request = Uri.parse("https://router.hereapi.com/v8/routes").buildUpon()
                 .appendQueryParameter("apiKey", key)
@@ -28,7 +29,32 @@ final class HereRouting {
             request.appendQueryParameter(parameter.getKey(), parameter.getValue());
         }
 
-        return HereRouteResponse.read(fetch(request.build(), "Truck route calculation"));
+        NavigationRoute route = HereRouteResponse.read(fetch(request.build(), "Truck route calculation"));
+        if (gpsStart != null && !gpsStart.nearRouteStart(route)) {
+            return new NavigationRoute(route.preview + "\n\nGPS test unavailable: the route starts too far "
+                    + "from the captured location. Try refreshing the GPS start or entering a nearby street address.",
+                    route.points, Collections.emptyList(), route.pennsylvania);
+        }
+        return route;
+    }
+
+    private static String verifyGpsStart(StartFix fix, String key) throws Exception {
+        String waypoint = fix.waypoint();
+        Uri request = Uri.parse("https://revgeocode.search.hereapi.com/v1/revgeocode").buildUpon()
+                .appendQueryParameter("apiKey", key)
+                .appendQueryParameter("at", waypoint)
+                .appendQueryParameter("limit", "1")
+                .build();
+        JSONArray items = fetch(request, "GPS start location lookup").optJSONArray("items");
+        JSONObject item = items == null ? null : items.optJSONObject(0);
+        JSONObject address = item == null ? null : item.optJSONObject("address");
+        if (address == null || !"USA".equals(address.optString("countryCode"))
+                || !"PA".equals(address.optString("stateCode"))) {
+            throw new IOException("HERE could not confirm that your GPS start is in Pennsylvania. "
+                    + "Try a Pennsylvania street address.");
+        }
+        // Use the GPS coordinates rather than the returned address pin.
+        return waypoint;
     }
 
     private static String locate(String address, String key, String stage) throws Exception {
