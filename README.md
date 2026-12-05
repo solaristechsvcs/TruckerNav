@@ -30,8 +30,7 @@ actual loaded weight greater than the GVWR.
 This is an experimental map, text, and voice test, not a production navigation system. It uses
 route-only GPS projection, which can confuse parallel roads and intersections.
 Do not use it as your only navigation aid. Follow posted signs and permit
-conditions. There is no automatic rerouting, background guidance, independent
-validation of local restrictions, sharp-curve avoidance, or permit routing.
+conditions. There is no automatic rerouting, background guidance, guaranteed clearance coverage, surveyed curve analysis, or permit routing.
 
 ### Replay while parked
 After previewing an eligible route, tap **Replay route while parked**. The
@@ -55,6 +54,48 @@ images in chunks along the planned route, not with raw GPS fixes. Failed
 map images do not stop the route line or guidance. If the map fails, share
 the status and map request ID shown by the app, not your API key. See [HERE map data
 notices](https://legal.here.com/en-gb/terms/general-content-supplier-terms-and-notices).
+
+## Clearance and bend checks
+
+- HERE still calculates truck routes with loaded height, weight, GVWR, and
+  length. The app requests up to two alternatives. It discards HERE-reported
+  truck restriction violations and requires Pennsylvania state coverage.
+- A local height file checks for OSM road geometry near and aligned with the
+  HERE route. A matched maximum height at or below the truck's height plus
+  two inches is blocked. A parallel road or grade-separated road can still
+  be misidentified, and untagged hazards won't be found. The threshold is an
+  app planning rule, not an official clearance standard.
+- If all candidates hit a clearance in the file, the app requests one
+  detour around small areas near the matches and rechecks every returned
+  candidate. When none passes, the app doesn't offer guidance.
+- Geometry-only bend scoring prefers alternatives with fewer sharp bends
+  or turns within a bounded travel-time increase (30%, or three minutes
+  for short trips). Where there are pronounced bends it can try one set
+  of avoid areas. Those requests can cause a detour or return no route.
+  Geometry cannot establish turn radius, lane width, grade, or maneuverability;
+  the route can still contain sharp curves.
+- For a real trip, check [511PA's low-bridge layer](https://511pa.com/map/page/vehiclerestriction)
+  and applicable local sources, and follow posted signs. 511PA's public map is
+  a separate reference, not the source of the bundled data.
+
+### Refresh the clearance file
+
+The data file `assets/pa-height.tsv` is a separate ODbL OpenStreetMap extract
+dated 2026-12-04; see `assets/PA-CLEARANCE-NOTICE.txt`. It has not been merged
+with HERE's database. To regenerate it, download the Pennsylvania PBF from
+[Geofabrik](https://download.geofabrik.de/north-america/us/pennsylvania.html),
+install Python `osmium`, and run:
+
+```sh
+python3 tools/build_pa_clearances.py pennsylvania-latest.osm.pbf assets/pa-height.tsv --date YYYY-MM-DD
+bash test.sh
+```
+
+Use the PBF's actual replication date and update the asset notice. The
+extract uses parseable unconditional `maxheight` and `maxheight:physical`
+values on eligible roads and their tagged nodes. Direction-specific,
+conditional, missing, and ambiguous measurements are not newly inferred.
+The APK uses its bundled snapshot, not a live OSM connection.
 
 ## Data and routing
 

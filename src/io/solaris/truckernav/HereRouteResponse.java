@@ -9,10 +9,30 @@ import java.util.Locale;
 
 final class HereRouteResponse {
     static NavigationRoute read(JSONObject response) throws Exception {
+        return readCandidates(response).get(0);
+    }
+
+    static List<NavigationRoute> readCandidates(JSONObject response) throws Exception {
         rejectRestrictions(response);
         JSONArray routes = response.optJSONArray("routes");
         if (routes == null || routes.length() == 0) throw new IOException("No truck route was returned.");
-        JSONObject route = routes.getJSONObject(0);
+        List<NavigationRoute> candidates = new ArrayList<>();
+        Exception rejected = null;
+        for (int i = 0; i < routes.length(); i++) {
+            try {
+                candidates.add(readRoute(routes.getJSONObject(i)));
+            } catch (Exception error) {
+                if (rejected == null) rejected = error;
+            }
+        }
+        if (candidates.isEmpty()) {
+            if (rejected instanceof IOException) throw rejected;
+            throw new IOException("HERE did not return a usable truck route.");
+        }
+        return candidates;
+    }
+
+    private static NavigationRoute readRoute(JSONObject route) throws Exception {
         rejectRestrictions(route);
         JSONArray sections = route.getJSONArray("sections");
         long meters = 0, seconds = 0;
@@ -56,14 +76,15 @@ final class HereRouteResponse {
                 }
             }
         }
+        if (seconds <= 0 || meters <= 0) throw new IOException("The provider returned an invalid route summary.");
         if (directions.length() == 0) throw new IOException("The provider returned no directions.");
         String preview = String.format(Locale.US,
-                "%.1f mi · %d min\n\n%s\nPosted signs take priority. Sharp curves and clearance coverage are not independently verified.\n\n%s",
+                "%.1f mi · %d min\n\n%s\nPosted signs take priority. This is not a clearance guarantee.\n\n%s",
                 meters / 1609.344, Math.round(seconds / 60.0),
                 allPennsylvania ? "HERE reports this route stays in Pennsylvania."
                         : "Live test unavailable: HERE did not confirm an entirely Pennsylvania route.",
                 directions);
-        return new NavigationRoute(preview, points, allTurns ? turns : new ArrayList<>(), allPennsylvania);
+        return new NavigationRoute(preview, points, allTurns ? turns : new ArrayList<>(), allPennsylvania, seconds);
     }
 
     private static boolean allPennsylvania(JSONArray spans, int pointCount) throws Exception {

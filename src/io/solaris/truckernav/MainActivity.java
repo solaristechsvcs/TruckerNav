@@ -20,6 +20,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -56,6 +58,7 @@ public final class MainActivity extends Activity {
     private Button previewStreet, liveStreet, cameraMode;
     private String plannedMapKey;
     private boolean streetMapsEnabled;
+    private ClearanceIndex clearance;
 
     @Override
     public void onCreate(Bundle state) {
@@ -217,13 +220,20 @@ public final class MainActivity extends Activity {
                 }
                 final int requestRevision = inputRevision;
                 plan.setEnabled(false);
-                result.setText(selectedStart == null ? "Checking mapped truck restrictions…"
-                        : "Checking truck restrictions from your GPS start…");
+                result.setText("Checking truck restrictions and comparing route bends…");
                 worker.execute(() -> {
                     String message;
                     NavigationRoute route = null;
                     try {
-                        route = HereRouting.preview(start, selectedStart, end, truck, credential);
+                        if (clearance == null) {
+                            try (InputStreamReader data = new InputStreamReader(
+                                    getAssets().open("pa-height.tsv"), StandardCharsets.UTF_8)) {
+                                clearance = ClearanceIndex.read(data);
+                            } catch (IOException error) {
+                                throw new IOException("The bundled clearance file could not be loaded. Preview stopped.");
+                            }
+                        }
+                        route = HereRouting.preview(start, selectedStart, end, truck, credential, clearance);
                         message = route.preview + (route.pennsylvania && !route.canGuide()
                                 ? "\n\nGPS test unavailable for these directions." : "");
                     } catch (IOException error) {

@@ -5,7 +5,7 @@ sdk="${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
 tools="$sdk/build-tools/35.0.0"
 platform="$sdk/platforms/android-35/android.jar"
 mkdir -p out/classes out/dex
-"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml -o out/base.apk
+"$tools/aapt2" link -I "$platform" -A assets --manifest AndroidManifest.xml -o out/base.apk
 javac --release 8 -classpath "$platform" -d out/classes src/io/solaris/truckernav/*.java
 jar cf out/classes.jar -C out/classes .
 "$tools/d8" --min-api 26 --lib "$platform" --output out/dex out/classes.jar

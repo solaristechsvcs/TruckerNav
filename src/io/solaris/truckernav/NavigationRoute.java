@@ -10,14 +10,20 @@ final class NavigationRoute {
     final List<Point> points;
     final List<Turn> turns;
     final boolean pennsylvania;
+    final long seconds;
     private final double[] distance;
 
     NavigationRoute(String preview, List<Point> points, List<Turn> turns, boolean pennsylvania) {
+        this(preview, points, turns, pennsylvania, 0);
+    }
+
+    NavigationRoute(String preview, List<Point> points, List<Turn> turns, boolean pennsylvania, long seconds) {
         if (points.size() < 2) throw new IllegalArgumentException("Route geometry is missing.");
         this.preview = preview;
         this.points = Collections.unmodifiableList(new ArrayList<>(points));
         this.turns = Collections.unmodifiableList(new ArrayList<>(turns));
         this.pennsylvania = pennsylvania;
+        this.seconds = seconds;
         distance = new double[points.size()];
         for (int i = 1; i < points.size(); i++) {
             distance[i] = distance[i - 1] + meters(points.get(i - 1), points.get(i));

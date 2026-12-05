@@ -1,0 +1,10 @@
+pa-height.tsv is available under the Open Data Commons Open Database License
+(ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+
+© OpenStreetMap contributors: https://www.openstreetmap.org/copyright
+Source: Geofabrik Pennsylvania OpenStreetMap extract
+https://download.geofabrik.de/north-america/us/pennsylvania.html
+Source snapshot: 2026-12-04T21:21:30Z.
+Regeneration: tools/build_pa_clearances.py and the project README.
+This independently distributed data file contains OSM-derived data only.
+It is incomplete, not surveyed by TruckerNav, and not a clearance guarantee.

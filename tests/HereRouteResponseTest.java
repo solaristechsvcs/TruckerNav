@@ -25,6 +25,10 @@ public final class HereRouteResponseTest {
         restricted.put("notices", new JSONArray().put(new JSONObject()
                 .put("severity", "critical").put("code", "violatedVehicleRestriction")));
         rejects(restricted);
+        JSONObject a = new JSONObject().put("sections", new JSONArray().put(restricted));
+        JSONObject b = new JSONObject().put("sections", new JSONArray().put(section("truck", "PA")));
+        check(HereRouteResponse.readCandidates(new JSONObject().put("routes", new JSONArray().put(a).put(b))).size() == 1,
+                "restriction notices discard the affected candidate without discarding the clean alternative");
         rejects(section("car", "PA"));
         System.out.println("Passed: HERE response fixture, state verification, and restricted-route blocking.");
     }

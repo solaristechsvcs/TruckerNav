@@ -15,6 +15,7 @@ final class HereTruckParameters {
         parameters.put("return", "summary,polyline,actions,instructions");
         parameters.put("spans", "countryCode,stateCode");
         parameters.put("units", "imperial");
+        parameters.put("alternatives", "2");
         parameters.put("vehicle[height]", roundUp(truck.heightInches * CM_PER_INCH));
         parameters.put("vehicle[length]", roundUp(truck.lengthInches * CM_PER_INCH));
         parameters.put("vehicle[currentWeight]", roundUp(truck.loadedPounds * KG_PER_POUND));
