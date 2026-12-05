@@ -18,19 +18,18 @@ final class HereRouting {
             throw new IOException("A permit route is required above 13 ft 6 in.");
         }
 
-        String origin = locate(start, key);
-        String destination = locate(end, key);
+        String origin = locate(start, key, "Start address lookup");
+        String destination = locate(end, key, "Destination address lookup");
         Uri.Builder request = Uri.parse("https://router.hereapi.com/v8/routes").buildUpon()
                 .appendQueryParameter("apiKey", key)
                 .appendQueryParameter("transportMode", "truck")
                 .appendQueryParameter("origin", origin)
-                .appendQueryParameter("destination", destination)
-                .appendQueryParameter("return", "summary,actions,instructions");
-        for (Map.Entry<String, String> parameter : HereTruckParameters.forProfile(truck).entrySet()) {
+                .appendQueryParameter("destination", destination);
+        for (Map.Entry<String, String> parameter : HereTruckParameters.forPreview(truck).entrySet()) {
             request.appendQueryParameter(parameter.getKey(), parameter.getValue());
         }
 
-        JSONObject response = fetch(request.build());
+        JSONObject response = fetch(request.build(), "Truck route calculation");
         rejectRestrictions(response);
         JSONArray routes = response.getJSONArray("routes");
         if (routes.length() == 0) {
@@ -70,14 +69,14 @@ final class HereRouting {
                 meters / 1609.344, Math.round(seconds / 60.0), directions);
     }
 
-    private static String locate(String address, String key) throws Exception {
+    private static String locate(String address, String key, String stage) throws Exception {
         Uri request = Uri.parse("https://geocode.search.hereapi.com/v1/geocode").buildUpon()
                 .appendQueryParameter("apiKey", key)
                 .appendQueryParameter("q", address)
                 .appendQueryParameter("in", "countryCode:USA")
                 .appendQueryParameter("limit", "1")
                 .build();
-        JSONArray items = fetch(request).getJSONArray("items");
+        JSONArray items = fetch(request, stage).getJSONArray("items");
         if (items.length() == 0) {
             throw new IOException("Address not found. Enter a street address, city, and PA ZIP code.");
         }
@@ -106,15 +105,17 @@ final class HereRouting {
         }
     }
 
-    private static JSONObject fetch(Uri endpoint) throws Exception {
+    private static JSONObject fetch(Uri endpoint, String stage) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(endpoint.toString()).openConnection();
         connection.setConnectTimeout(10000);
         connection.setReadTimeout(15000);
         connection.setInstanceFollowRedirects(false);
+        connection.setRequestProperty("Accept", "application/json");
         try {
             int status = connection.getResponseCode();
             if (status != 200) {
-                throw new IOException("Routing service returned HTTP " + status + ". Check the key and service access.");
+                throw new IOException(HereHttpStatus.message(stage, status,
+                        connection.getHeaderField("X-Correlation-Id")));
             }
             try (InputStream stream = connection.getInputStream();
                  ByteArrayOutputStream output = new ByteArrayOutputStream()) {

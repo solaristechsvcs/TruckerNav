@@ -14,6 +14,10 @@ weight is sent as `vehicle[currentWeight]` and the GVWR as `vehicle[grossWeight]
 It uses the key for
 the current screen session only. Standard routing requests use truck mode and
 block returned critical notices and vehicle restriction violations.
+Route previews request HERE's polyline because it is required for directions.
+HTTP errors identify the failed lookup or routing step without showing the API
+key, addresses, or raw provider response. For HTTP 400, share the error and HERE
+reference if one appears rather than replacing your key.
 
 This build provides a directions list. It does not independently verify
 clearance coverage or sharp curves, enforce the state line between endpoints,
@@ -30,5 +34,5 @@ when building updates for installs signed with that key.
 
 ## Run offline regression tests
 
-Run `bash test.sh` with a JDK. It checks how the two weights are mapped to HERE,
-validates profile limits, and does not need a HERE key.
+Run `bash test.sh` with a JDK. It checks the HERE preview parameters,
+profile limits, and HTTP diagnostics without a HERE key.

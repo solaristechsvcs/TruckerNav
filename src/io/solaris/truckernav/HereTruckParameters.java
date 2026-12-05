@@ -9,8 +9,10 @@ final class HereTruckParameters {
 
     private HereTruckParameters() {}
 
-    static Map<String, String> forProfile(TruckProfile truck) {
+    static Map<String, String> forPreview(TruckProfile truck) {
         Map<String, String> parameters = new LinkedHashMap<>();
+        // HERE requires the route polyline when actions are requested.
+        parameters.put("return", "summary,polyline,actions,instructions");
         parameters.put("vehicle[height]", roundUp(truck.heightInches * CM_PER_INCH));
         parameters.put("vehicle[length]", roundUp(truck.lengthInches * CM_PER_INCH));
         parameters.put("vehicle[currentWeight]", roundUp(truck.loadedPounds * KG_PER_POUND));
