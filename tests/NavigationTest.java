@@ -29,6 +29,20 @@ public final class NavigationTest {
         check(StartFix.from(40, -78, 12f, 8_000, 6_000) == null, "future device reading rejected");
         check(start.usableForPreview(94_999) && !start.usableForPreview(95_001), "selected fix expires for preview");
         check(!new NavigationRoute("fixture", points, turns, false).canGuide(), "outside or unknown PA coverage blocked");
+        StartFix parkingLot = StartFix.from(point(0, 48).lat, point(0, 48).lng, 12f, 5000, 6000);
+        RouteProgress parked = new RouteProgress(route, parkingLot);
+        RouteProgress.Update standby = parked.fix(point(1, 48), 8, Double.NaN, 0, 7000);
+        check(standby.turn == null && standby.status.contains("GPS start confirmed")
+                && standby.status.contains("mapped start"), "off-road parking confirms selected GPS but does not issue turns");
+        check(parked.fix(point(2, 46), 8, 0, 8, 8000).turn == null, "no live cues while still off road");
+        check(parked.fix(point(110, 0), 8, 0, 8, 18000).turn != null,
+                "selected start can acquire route after reaching the mapped road");
+        check(new RouteProgress(route).fix(point(110, 0), 8, 0, 8, 18000).turn == null,
+                "typed start still cannot acquire the route beyond its original startup window");
+        RouteProgress replay = new RouteProgress(route);
+        check(replay.replayAt(0).turn.kind.equals("turn"), "replay starts without GPS");
+        check(replay.replayAt(200).turn.kind.equals("arrive"), "replay advances at the turn");
+        check(replay.replayAt(400).arrived, "replay ends at the destination");
         RouteProgress gps = new RouteProgress(route);
         check(gps.fix(point(150, 90), 8, 90, 10, 1000).turn == null, "cannot start mid-route");
         check(gps.fix(point(0, 0), 50, 0, 8, 2000).turn == null, "bad accuracy holds turns");

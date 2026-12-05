@@ -3,13 +3,19 @@ package io.solaris.truckernav;
 /** Local, route-only projection. An ambiguous or unmatched fix never produces a turn. */
 final class RouteProgress {
     private final NavigationRoute route;
+    private final StartFix selectedStart;
     private double progress;
     private long lastMatch = -1;
     private int nextTurn;
     private int missed;
 
     RouteProgress(NavigationRoute route) {
+        this(route, null);
+    }
+
+    RouteProgress(NavigationRoute route, StartFix selectedStart) {
         this.route = route;
+        this.selectedStart = selectedStart;
         while (nextTurn < route.turns.size() && "depart".equals(route.turns.get(nextTurn).kind)) nextTurn++;
     }
 
@@ -19,18 +25,47 @@ final class RouteProgress {
             return new Update("GPS was interrupted. Stop safely and preview a new route.", true);
         }
         double lower = lastMatch < 0 ? 0 : Math.max(0, progress - 22);
-        double upper = lastMatch < 0 ? 85
+        double startupWindow = 85;
+        if (selectedStart != null && nextTurn < route.turns.size()) {
+            startupWindow = Math.max(85, Math.min(160, route.at(route.turns.get(nextTurn).index)));
+        }
+        double upper = lastMatch < 0 ? startupWindow
                 : progress + Math.min(190, 25 + Math.max(11, speed + 8) * Math.max(1, (now - lastMatch) / 1000.0));
         double maxError = Math.max(16, Math.min(33, accuracy * 1.5));
         Match best = match(point, heading, lower, upper, maxError, null);
-        if (best == null || match(point, heading, lower, upper, Math.min(maxError, best.error + 6), best) != null) {
-            if (lastMatch < 0) return new Update("To begin, be near the route start with a clear GPS signal.");
+        boolean ambiguous = best != null
+                && match(point, heading, lower, upper, Math.min(maxError, best.error + 6), best) != null;
+        if (best == null || ambiguous) {
+            if (lastMatch < 0) {
+                long feet = Math.round(NavigationRoute.meters(point, route.points.get(0)) * 3.28084);
+                String distance = "HERE's mapped start is about " + feet + " ft from your phone.";
+                if (selectedStart != null && speed < 2.5
+                        && NavigationRoute.meters(point, selectedStart.point)
+                        <= Math.max(14, Math.min(35, (accuracy + selectedStart.accuracy) * 0.75))) {
+                    return new Update("GPS start confirmed. " + distance
+                            + " Live turns are on standby until your position matches the route.");
+                }
+                return new Update((ambiguous ? "GPS received, but more than one stretch of the route matches."
+                        : "GPS received, but your position doesn't match the first stretch of the route.") + " "
+                        + distance + " No live turns yet.");
+            }
             if (++missed >= 3) return new Update("Off route or position uncertain. Stop safely and preview a new route.", true);
             return new Update("Guidance paused: checking your position on the route.");
         }
         lastMatch = now;
         missed = 0;
         progress = Math.max(progress, best.distance);
+        boolean nearFinish = NavigationRoute.meters(point, route.points.get(route.points.size() - 1)) <= 23;
+        return cue(nearFinish);
+    }
+
+    // Simulation only: no Android location or on-road advice is involved.
+    Update replayAt(double meters) {
+        progress = Math.max(progress, Math.min(route.length(), Math.max(0, meters)));
+        return cue(progress >= route.length());
+    }
+
+    private Update cue(boolean nearFinish) {
         while (nextTurn < route.turns.size()) {
             NavigationRoute.Turn t = route.turns.get(nextTurn);
             double remaining = route.at(t.index) - progress;
@@ -39,8 +74,7 @@ final class RouteProgress {
                 continue;
             }
             boolean arrived = nextTurn == route.turns.size() - 1 && "arrive".equals(t.kind)
-                    && route.length() - progress <= 17
-                    && NavigationRoute.meters(point, route.points.get(route.points.size() - 1)) <= 23;
+                    && route.length() - progress <= 17 && nearFinish;
             return new Update(t, nextTurn, Math.max(0, remaining), arrived);
         }
         return new Update("No further guidance is available.", true);

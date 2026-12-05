@@ -36,10 +36,12 @@ public final class MainActivity extends Activity {
     private EditText ratedWeight;
     private LinearLayout setupPanel, guidancePanel;
     private ScrollView scroll;
-    private Button startGuidance;
-    private TextView liveResult;
+    private Button startGuidance, startReplay, endGuidance;
+    private TextView liveResult, guidanceTitle, guidanceNotice;
+    private StartFix plannedGpsStart;
     private NavigationRoute plannedRoute;
     private LiveGuidance guidance;
+    private boolean guidanceReplay;
     private int inputRevision;
     private static final int GPS_PERMISSION = 17;
     private static final int GPS_START_PERMISSION = 18;
@@ -108,7 +110,9 @@ public final class MainActivity extends Activity {
         key.setSaveEnabled(false);
         Button plan = button("Preview truck route");
         startGuidance = button("Start GPS test");
-        startGuidance.setVisibility(View.GONE);
+        startReplay = button("Replay route while parked");
+        showGuidanceChoices(false);
+        startReplay.setOnClickListener(view -> startGuidanceScreen(true));
         result = text("", 17, false);
         result.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
 
@@ -118,11 +122,11 @@ public final class MainActivity extends Activity {
         guidancePanel.setVisibility(View.GONE);
         root.addView(guidancePanel);
         content = guidancePanel;
-        text("TruckerNav · GPS test", 27, true);
-        text("Test as a passenger on a known route. Follow posted signs. "
-                + "Keep this screen open; no automatic rerouting.", 15, false);
+        guidanceTitle = text("", 27, true);
+        guidanceNotice = text("", 15, false);
         liveResult = text("", 25, true);
-        button("End GPS test").setOnClickListener(view -> stopGuidance("GPS test ended."));
+        endGuidance = button("End test");
+        endGuidance.setOnClickListener(view -> stopGuidance("Test ended."));
         content = setupPanel;
 
         for (EditText field : new EditText[]{heightFeet, heightInches, lengthFeet, lengthInches,
@@ -164,7 +168,7 @@ public final class MainActivity extends Activity {
         });
         plan.setOnClickListener(view -> {
             plannedRoute = null;
-            startGuidance.setVisibility(View.GONE);
+            showGuidanceChoices(false);
             try {
                 if (startLocationRequest != null) {
                     throw new IllegalArgumentException("Wait for the phone to find your starting location.");
@@ -207,8 +211,8 @@ public final class MainActivity extends Activity {
                             plan.setEnabled(true);
                             boolean current = requestRevision == inputRevision;
                             plannedRoute = current ? completedRoute : null;
-                            startGuidance.setVisibility(plannedRoute != null && plannedRoute.canGuide()
-                                    ? View.VISIBLE : View.GONE);
+                            plannedGpsStart = plannedRoute == null ? null : selectedStart;
+                            showGuidanceChoices(plannedRoute != null && plannedRoute.canGuide());
                             result.setText(current ? preview : "Trip details changed. Preview the route again.");
                             result.requestRectangleOnScreen(new android.graphics.Rect(0, 0, 1, dp(48)));
                         }
@@ -224,7 +228,7 @@ public final class MainActivity extends Activity {
         inputRevision++;
         if (plannedRoute != null) {
             plannedRoute = null;
-            startGuidance.setVisibility(View.GONE);
+            showGuidanceChoices(false);
             result.setText("Trip details changed. Preview the route again.");
         }
     }
@@ -299,38 +303,60 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void showGuidanceChoices(boolean visible) {
+        int visibility = visible ? View.VISIBLE : View.GONE;
+        startGuidance.setVisibility(visibility);
+        startReplay.setVisibility(visibility);
+    }
+
     private void startGps() {
+        startGuidanceScreen(false);
+    }
+
+    private void startGuidanceScreen(boolean replay) {
         if (guidance != null || plannedRoute == null || !plannedRoute.canGuide()) return;
         ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                 .hideSoftInputFromWindow(scroll.getWindowToken(), 0);
+        guidanceReplay = replay;
         setupPanel.setVisibility(View.GONE);
+        guidanceTitle.setText(replay ? "TruckerNav · Route replay" : "TruckerNav · GPS test");
+        guidanceNotice.setText(replay ? "Simulation only. Keep parked. Directions are not based on your location."
+                : "Test as a passenger on a known route. Follow posted signs. Keep this screen open; no automatic rerouting.");
+        endGuidance.setText(replay ? "End replay" : "End GPS test");
         guidancePanel.setVisibility(View.VISIBLE);
         scroll.post(() -> scroll.scrollTo(0, 0));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        guidance = new LiveGuidance(this, plannedRoute, new LiveGuidance.Display() {
+        StartFix start = !replay && plannedGpsStart != null
+                && plannedGpsStart.usableForPreview(SystemClock.elapsedRealtime()) ? plannedGpsStart : null;
+        guidance = new LiveGuidance(this, plannedRoute, start, new LiveGuidance.Display() {
             @Override public void show(String instruction) {
                 if (!instruction.contentEquals(liveResult.getText())) liveResult.setText(instruction);
             }
             @Override public void ended(String message) { stopGuidance(message); }
         });
-        guidance.start();
+        if (replay) guidance.startReplay();
+        else guidance.start();
     }
 
     private void stopGuidance(String message) {
         if (guidance != null) guidance.stop();
         guidance = null;
-        plannedRoute = null;
+        if (!guidanceReplay) {
+            plannedRoute = null;
+            plannedGpsStart = null;
+        }
+        guidanceReplay = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         guidancePanel.setVisibility(View.GONE);
         setupPanel.setVisibility(View.VISIBLE);
-        startGuidance.setVisibility(View.GONE);
-        result.setText(message);
+        showGuidanceChoices(plannedRoute != null && plannedRoute.canGuide());
+        result.setText(plannedRoute == null ? message : message + "\n\n" + plannedRoute.preview);
         result.post(() -> result.requestRectangleOnScreen(new android.graphics.Rect(0, 0, 1, dp(44))));
     }
 
     @Override protected void onPause() {
         if (startLocationRequest != null) resetGpsStart();
-        if (guidance != null) stopGuidance("GPS test ended when the app left the foreground. Preview again to restart.");
+        if (guidance != null) stopGuidance("Test ended when the app left the foreground. Preview again to restart.");
         super.onPause();
     }
 

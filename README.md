@@ -15,7 +15,10 @@ actual loaded weight greater than the GVWR.
    key with Geocoding and Search and Routing v8 enabled.
 2. Tap **Use my location**, grant **Precise** location while using the app,
    and wait for **GPS start ready**. Alternatively, enter a start address.
-   Tap **Preview truck route**, then **Start GPS test**. The test button is shown only for a route
+   Tap **Preview truck route**, then **Start GPS test**. The live screen
+   distinguishes unavailable GPS from a parking-area start or a GPS position
+   that doesn't match the mapped road. GPS start confirmed means the phone
+   is still near the chosen start; live turns wait for a road match. The test button is shown only for a route
    HERE marks as fully in Pennsylvania and with usable geometry and directions.
 3. Keep the app in the foreground. The next maneuver and its distance update
    from Android GPS. If an offline English Android text-to-speech voice is
@@ -30,6 +33,12 @@ Do not use it as your only navigation aid. Follow posted signs and permit
 conditions. There is no moving map, automatic rerouting, background guidance,
 independent validation of local restrictions, sharp-curve avoidance, or permit
 routing.
+
+### Replay while parked
+After previewing an eligible route, tap **Replay route while parked**. The
+app runs the visual countdown and available offline voice using simulated
+progress along the HERE route. It neither starts GPS nor makes a new HERE
+request. The simulation is clearly labeled and is not a navigation mode.
 
 ## Data and routing
 
