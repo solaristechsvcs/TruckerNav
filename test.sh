@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 classes="$(mktemp -d)"
 trap 'rm -rf "$classes"' EXIT
 javac --release 8 -d "$classes" \
-    src/io/solaris/truckernav/{TruckProfile,HereTruckParameters,HereHttpStatus,NavigationRoute,FlexiblePolyline,RouteProgress,StartFix}.java tests/{TruckProfileTest,NavigationTest}.java
+    src/io/solaris/truckernav/{TruckProfile,HereTruckParameters,HereHttpStatus,NavigationRoute,FlexiblePolyline,RouteProgress,StartFix,MapViewport}.java tests/{TruckProfileTest,NavigationTest}.java
 java -cp "$classes" io.solaris.truckernav.TruckProfileTest
 java -cp "$classes" io.solaris.truckernav.NavigationTest
 if [[ -n "${JSON_JAR:-}" ]]; then

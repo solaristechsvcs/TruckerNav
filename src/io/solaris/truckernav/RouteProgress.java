@@ -75,7 +75,7 @@ final class RouteProgress {
             }
             boolean arrived = nextTurn == route.turns.size() - 1 && "arrive".equals(t.kind)
                     && route.length() - progress <= 17 && nearFinish;
-            return new Update(t, nextTurn, Math.max(0, remaining), arrived);
+            return new Update(t, nextTurn, Math.max(0, remaining), progress, arrived);
         }
         return new Update("No further guidance is available.", true);
     }
@@ -120,18 +120,18 @@ final class RouteProgress {
         final String status;
         final NavigationRoute.Turn turn;
         final int turnId;
-        final double meters;
+        final double meters, routeMeters;
         final boolean arrived, stop;
 
         Update(String status) { this(status, false); }
 
         Update(String status, boolean stop) {
             this.status = status; this.stop = stop;
-            turn = null; meters = 0; turnId = -1; arrived = false;
+            turn = null; meters = 0; routeMeters = Double.NaN; turnId = -1; arrived = false;
         }
 
-        Update(NavigationRoute.Turn turn, int id, double meters, boolean arrived) {
-            this.turn = turn; this.turnId = id; this.meters = meters; this.arrived = arrived;
+        Update(NavigationRoute.Turn turn, int id, double meters, double routeMeters, boolean arrived) {
+            this.turn = turn; this.turnId = id; this.meters = meters; this.routeMeters = routeMeters; this.arrived = arrived;
             status = null; stop = false;
         }
     }

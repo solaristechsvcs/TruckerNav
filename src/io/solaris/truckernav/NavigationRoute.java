@@ -34,6 +34,20 @@ final class NavigationRoute {
     double at(int i) { return distance[i]; }
     double length() { return distance[distance.length - 1]; }
 
+    Point pointAt(double meters) {
+        if (meters <= 0) return points.get(0);
+        if (meters >= length()) return points.get(points.size() - 1);
+        int lo = 1, hi = points.size() - 1;
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if (at(mid) < meters) lo = mid + 1;
+            else hi = mid;
+        }
+        Point a = points.get(lo - 1), b = points.get(lo);
+        double t = (meters - at(lo - 1)) / (at(lo) - at(lo - 1));
+        return new Point(a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t);
+    }
+
     boolean canGuide() {
         return pennsylvania && !turns.isEmpty() && length() >= 25
                 && "arrive".equals(turns.get(turns.size() - 1).kind)

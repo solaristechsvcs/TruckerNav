@@ -71,6 +71,26 @@ public final class NavigationTest {
         RouteProgress ambiguous = new RouteProgress(new NavigationRoute("overlap", overlap,
                 Arrays.asList(turn(1, "turn"), turn(4, "arrive")), true));
         check(ambiguous.fix(point(4, 2), 10, Double.NaN, 0, 1000).turn == null, "ambiguous overlap holds turns");
+        NavigationRoute.Point halfway = route.pointAt(37.5);
+        check(NavigationRoute.meters(halfway, point(37.5, 0)) < 0.1, "moving marker interpolates on the route");
+        check(route.pointAt(-2) == points.get(0) && route.pointAt(1e9) == points.get(4),
+                "map marker clamps to the start and finish");
+        MapViewport map = MapViewport.overview(points, 2.0);
+        for (NavigationRoute.Point p : points) {
+            check(map.x(p.lng, 600) > 0 && map.x(p.lng, 600) < 600, "overview contains route x");
+            check(map.y(p.lat, 300) > 0 && map.y(p.lat, 300) < 300, "overview contains route y");
+        }
+        MapViewport near = MapViewport.near(halfway, 2.0);
+        check(Math.abs(near.x(halfway.lng, 600) - 300) < 0.01
+                && Math.abs(near.y(halfway.lat, 300) - 150) < 0.01, "follow camera centered on its route point");
+        MapViewport street = MapViewport.fromHeaders("Lat: 40.0, Lon: -79.0", "Lat: 41.0, Lon: -78.0");
+        check(Math.abs(street.x(-79, 600)) < 0.01 && Math.abs(street.y(41, 300)) < 0.01
+                && Math.abs(street.x(-78, 600) - 600) < 0.01 && Math.abs(street.y(40, 300) - 300) < 0.01,
+                "HERE image bounds align the route with the street image");
+        try {
+            MapViewport.fromHeaders(null, "Lat: 41.0, Lon: -78.0");
+            throw new AssertionError("Street image without confirmed viewport accepted");
+        } catch (IllegalArgumentException expected) { }
         System.out.println("Passed: HERE geometry and synthetic GPS replay, including deviation and arrival.");
     }
 

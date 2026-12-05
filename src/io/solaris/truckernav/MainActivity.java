@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService mapWorker = Executors.newSingleThreadExecutor();
     private LinearLayout content;
     private TextView result;
     private SharedPreferences preferences;
@@ -50,6 +51,11 @@ public final class MainActivity extends Activity {
     private Button useLocation, useAddress;
     private EditText origin;
     private TextView locationStatus;
+    private LinearLayout previewMapPanel;
+    private RouteMapView previewMap, liveMap;
+    private Button previewStreet, liveStreet, cameraMode;
+    private String plannedMapKey;
+    private boolean streetMapsEnabled;
 
     @Override
     public void onCreate(Bundle state) {
@@ -109,6 +115,18 @@ public final class MainActivity extends Activity {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, null);
         key.setSaveEnabled(false);
         Button plan = button("Preview truck route");
+        previewMapPanel = new LinearLayout(this);
+        previewMapPanel.setOrientation(LinearLayout.VERTICAL);
+        previewMapPanel.setVisibility(View.GONE);
+        setupPanel.addView(previewMapPanel);
+        content = previewMapPanel;
+        text("Route map", 21, true);
+        TextView previewMapStatus = new TextView(this);
+        previewMap = addMap(previewMapStatus, 245);
+        previewStreet = button("Load HERE street map");
+        previewStreet.setOnClickListener(view -> toggleStreetMap());
+        mapNotices();
+        content = setupPanel;
         startGuidance = button("Start GPS test");
         startReplay = button("Replay route while parked");
         showGuidanceChoices(false);
@@ -124,7 +142,16 @@ public final class MainActivity extends Activity {
         content = guidancePanel;
         guidanceTitle = text("", 27, true);
         guidanceNotice = text("", 15, false);
-        liveResult = text("", 25, true);
+        liveResult = text("", 23, true);
+        TextView liveMapStatus = new TextView(this);
+        liveMap = addMap(liveMapStatus, 290);
+        cameraMode = button("Show full route");
+        cameraMode.setOnClickListener(view -> {
+            liveMap.setFollow(!liveMap.follows());
+            cameraMode.setText(liveMap.follows() ? "Show full route" : "Follow route");
+        });
+        liveStreet = button("Load HERE street map");
+        liveStreet.setOnClickListener(view -> toggleStreetMap());
         endGuidance = button("End test");
         endGuidance.setOnClickListener(view -> stopGuidance("Test ended."));
         content = setupPanel;
@@ -168,6 +195,7 @@ public final class MainActivity extends Activity {
         });
         plan.setOnClickListener(view -> {
             plannedRoute = null;
+            clearPreviewMap();
             showGuidanceChoices(false);
             try {
                 if (startLocationRequest != null) {
@@ -212,9 +240,16 @@ public final class MainActivity extends Activity {
                             boolean current = requestRevision == inputRevision;
                             plannedRoute = current ? completedRoute : null;
                             plannedGpsStart = plannedRoute == null ? null : selectedStart;
+                            if (plannedRoute != null) {
+                                plannedMapKey = credential;
+                                previewMapPanel.setVisibility(View.VISIBLE);
+                                previewMap.setRoute(plannedRoute, false);
+                                updateStreetButtons();
+                            }
                             showGuidanceChoices(plannedRoute != null && plannedRoute.canGuide());
                             result.setText(current ? preview : "Trip details changed. Preview the route again.");
-                            result.requestRectangleOnScreen(new android.graphics.Rect(0, 0, 1, dp(48)));
+                            View completed = plannedRoute == null ? result : previewMapPanel;
+                            completed.post(() -> completed.requestRectangleOnScreen(new android.graphics.Rect(0, 0, 1, dp(48))));
                         }
                     });
                 });
@@ -228,6 +263,7 @@ public final class MainActivity extends Activity {
         inputRevision++;
         if (plannedRoute != null) {
             plannedRoute = null;
+            clearPreviewMap();
             showGuidanceChoices(false);
             result.setText("Trip details changed. Preview the route again.");
         }
@@ -303,6 +339,61 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private RouteMapView addMap(TextView status, int heightDp) {
+        RouteMapView map = new RouteMapView(this, mapWorker, status::setText);
+        content.addView(map, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(heightDp)));
+        status.setTextSize(12);
+        status.setTextColor(Color.rgb(192, 211, 221));
+        status.setPadding(0, dp(6), 0, dp(3));
+        content.addView(status);
+        return map;
+    }
+
+    private void mapNotices() {
+        TextView notice = text("HERE map data notices", 12, false);
+        android.text.SpannableString linked = new android.text.SpannableString(notice.getText());
+        linked.setSpan(new android.text.style.URLSpan(
+                "https://legal.here.com/en-gb/terms/general-content-supplier-terms-and-notices"),
+                0, linked.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        notice.setText(linked);
+        notice.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+    }
+
+    private void toggleStreetMap() {
+        if (plannedRoute == null || plannedMapKey == null) return;
+        if (streetMapsEnabled) {
+            applyStreetMap(false);
+        } else {
+            new AlertDialog.Builder(this).setTitle("Load HERE street map?")
+                    .setMessage("Street maps use your HERE key and its map quota. Follow view requests map images "
+                            + "around sections of the planned route. Your live GPS readings stay on the phone.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Load map", (dialog, which) -> applyStreetMap(true)).show();
+        }
+    }
+
+    private void applyStreetMap(boolean enabled) {
+        if (plannedRoute == null) return;
+        streetMapsEnabled = enabled;
+        updateStreetButtons();
+        RouteMapView current = guidance == null ? previewMap : liveMap;
+        current.setStreetKey(enabled ? plannedMapKey : null);
+    }
+
+    private void updateStreetButtons() {
+        String label = streetMapsEnabled ? "Hide HERE street map" : "Load HERE street map";
+        previewStreet.setText(label);
+        liveStreet.setText(label);
+    }
+
+    private void clearPreviewMap() {
+        previewMapPanel.setVisibility(View.GONE);
+        previewMap.setRoute(null, false);
+        plannedMapKey = null;
+        streetMapsEnabled = false;
+    }
+
     private void showGuidanceChoices(boolean visible) {
         int visibility = visible ? View.VISIBLE : View.GONE;
         startGuidance.setVisibility(visibility);
@@ -324,6 +415,10 @@ public final class MainActivity extends Activity {
                 : "Test as a passenger on a known route. Follow posted signs. Keep this screen open; no automatic rerouting.");
         endGuidance.setText(replay ? "End replay" : "End GPS test");
         guidancePanel.setVisibility(View.VISIBLE);
+        liveMap.setRoute(plannedRoute, true);
+        cameraMode.setText("Show full route");
+        updateStreetButtons();
+        if (streetMapsEnabled && plannedMapKey != null) liveMap.setStreetKey(plannedMapKey);
         scroll.post(() -> scroll.scrollTo(0, 0));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         StartFix start = !replay && plannedGpsStart != null
@@ -332,6 +427,7 @@ public final class MainActivity extends Activity {
             @Override public void show(String instruction) {
                 if (!instruction.contentEquals(liveResult.getText())) liveResult.setText(instruction);
             }
+            @Override public void routePosition(double meters, int nextPoint) { liveMap.position(meters, nextPoint); }
             @Override public void ended(String message) { stopGuidance(message); }
         });
         if (replay) guidance.startReplay();
@@ -341,9 +437,15 @@ public final class MainActivity extends Activity {
     private void stopGuidance(String message) {
         if (guidance != null) guidance.stop();
         guidance = null;
+        liveMap.setRoute(null, false);
         if (!guidanceReplay) {
             plannedRoute = null;
             plannedGpsStart = null;
+            clearPreviewMap();
+        } else if (streetMapsEnabled && plannedMapKey != null) {
+            previewMap.setStreetKey(plannedMapKey);
+        } else {
+            previewMap.setStreetKey(null);
         }
         guidanceReplay = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -424,6 +526,9 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        previewMap.setRoute(null, false);
+        liveMap.setRoute(null, false);
+        mapWorker.shutdownNow();
         worker.shutdownNow();
         super.onDestroy();
     }

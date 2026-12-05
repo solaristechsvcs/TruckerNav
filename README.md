@@ -27,18 +27,33 @@ actual loaded weight greater than the GVWR.
    loss, arrival, or when it leaves the foreground. Tap **End GPS test** to
    stop at any time. After a deviation, stop safely before previewing again.
 
-This is a text and voice test, not a production navigation system. It uses
+This is an experimental map, text, and voice test, not a production navigation system. It uses
 route-only GPS projection, which can confuse parallel roads and intersections.
 Do not use it as your only navigation aid. Follow posted signs and permit
-conditions. There is no moving map, automatic rerouting, background guidance,
-independent validation of local restrictions, sharp-curve avoidance, or permit
-routing.
+conditions. There is no automatic rerouting, background guidance, independent
+validation of local restrictions, sharp-curve avoidance, or permit routing.
 
 ### Replay while parked
 After previewing an eligible route, tap **Replay route while parked**. The
 app runs the visual countdown and available offline voice using simulated
 progress along the HERE route. It neither starts GPS nor makes a new HERE
 request. The simulation is clearly labeled and is not a navigation mode.
+
+## Route map
+
+The route preview draws a blue line, with green for the start and red for
+the destination. For a live test or replay, the blue dot is progress along
+the planned route and the amber dot marks the next maneuver. Live guidance
+hides the marker when it cannot match the position. Toggle **Show full
+route** / **Follow route** to switch between the trip overview and a close
+view of the current part of the route.
+
+The route sketch requires no additional API call. **Load HERE street map**
+adds street names and roads via the HERE Map Image API, if enabled for your
+key. This is optional and may use your map quota. Follow mode requests map
+images in chunks along the planned route, not with raw GPS fixes. Failed
+map images do not stop the route line or guidance. See [HERE map data
+notices](https://legal.here.com/en-gb/terms/general-content-supplier-terms-and-notices).
 
 ## Data and routing
 

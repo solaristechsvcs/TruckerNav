@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 final class LiveGuidance implements LocationListener {
     interface Display {
         void show(String instruction);
+        void routePosition(double meters, int nextPoint);
         void ended(String message);
     }
 
@@ -54,6 +55,7 @@ final class LiveGuidance implements LocationListener {
             }
             if (receivedFix && idle > 5000) {
                 quiet();
+                display.routePosition(Double.NaN, -1);
                 display.show("Guidance paused: waiting for GPS.");
             }
             main.postDelayed(this, 1000);
@@ -131,6 +133,7 @@ final class LiveGuidance implements LocationListener {
                 || location.getAccuracy() <= 0) {
             if (receivedFix && now - lastFresh < 3000) return; // Don't let a weaker provider erase a good fix.
             quiet();
+            display.routePosition(Double.NaN, -1);
             display.show("Guidance paused: waiting for a fresh, accurate GPS fix.");
             return;
         }
@@ -151,10 +154,12 @@ final class LiveGuidance implements LocationListener {
             finish(update.status);
         } else if (update.status != null) {
             quiet();
+            display.routePosition(Double.NaN, -1);
             display.show(update.status);
         } else if (update.arrived) {
             finish(replay ? "Route replay complete." : "Arrived near the destination. The GPS test has ended.");
         } else {
+            display.routePosition(update.routeMeters, update.turn.index);
             String distance = distanceLabel(update.meters);
             display.show("Next: " + distance + "\n\n" + update.turn.instruction
                     + (speechReady ? "" : "\n\nVoice needs an installed offline English Android voice."));
