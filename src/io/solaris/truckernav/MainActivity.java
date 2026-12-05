@@ -26,7 +26,8 @@ public final class MainActivity extends Activity {
     private EditText heightInches;
     private EditText lengthFeet;
     private EditText lengthInches;
-    private EditText weight;
+    private EditText loadedWeight;
+    private EditText ratedWeight;
 
     @Override
     public void onCreate(Bundle state) {
@@ -62,7 +63,10 @@ public final class MainActivity extends Activity {
         heightInches = field("Loaded height · inches", InputType.TYPE_CLASS_NUMBER, "heightInches");
         lengthFeet = field("Bumper-to-bumper length · feet", InputType.TYPE_CLASS_NUMBER, "lengthFeet");
         lengthInches = field("Bumper-to-bumper length · inches", InputType.TYPE_CLASS_NUMBER, "lengthInches");
-        weight = field("Loaded gross weight · pounds", InputType.TYPE_CLASS_NUMBER, "weight");
+        loadedWeight = field("Actual loaded weight · pounds", InputType.TYPE_CLASS_NUMBER, "weight");
+        ratedWeight = field("Gross vehicle weight rating (GVWR) · pounds",
+                InputType.TYPE_CLASS_NUMBER, "ratedWeight");
+        text("Use the manufacturer's GVWR, usually on the driver-door label.", 13, false);
         Button save = button("Save truck profile");
 
         text("Plan a trip", 23, true);
@@ -82,7 +86,8 @@ public final class MainActivity extends Activity {
                         .putInt("heightInches", truck.heightInches % 12)
                         .putInt("lengthFeet", truck.lengthInches / 12)
                         .putInt("lengthInches", truck.lengthInches % 12)
-                        .putInt("weight", truck.grossPounds).apply();
+                        .putInt("weight", truck.loadedPounds)
+                        .putInt("ratedWeight", truck.ratedPounds).apply();
                 String message = truck.requiresHeightPermit()
                         ? "Profile saved. A permit route is required above 13 ft 6 in."
                         : "Truck profile saved.";
@@ -133,9 +138,10 @@ public final class MainActivity extends Activity {
     private TruckProfile profile() {
         try {
             return new TruckProfile(Integer.parseInt(value(heightFeet)), optionalInches(heightInches),
-                    Integer.parseInt(value(lengthFeet)), optionalInches(lengthInches), Integer.parseInt(value(weight)));
+                    Integer.parseInt(value(lengthFeet)), optionalInches(lengthInches),
+                    Integer.parseInt(value(loadedWeight)), Integer.parseInt(value(ratedWeight)));
         } catch (NumberFormatException error) {
-            throw new IllegalArgumentException("Enter whole numbers for height, overall length, and loaded gross weight.");
+            throw new IllegalArgumentException("Enter whole numbers for height, overall length, actual loaded weight, and GVWR.");
         }
     }
 

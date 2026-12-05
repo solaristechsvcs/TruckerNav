@@ -3,15 +3,24 @@ package io.solaris.truckernav;
 final class TruckProfile {
     final int heightInches;
     final int lengthInches;
-    final int grossPounds;
+    final int loadedPounds;
+    final int ratedPounds;
 
-    TruckProfile(int heightFeet, int heightRemainder, int lengthFeet, int lengthRemainder, int weight) {
+    TruckProfile(int heightFeet, int heightRemainder, int lengthFeet, int lengthRemainder,
+                 int loadedPounds, int ratedPounds) {
         heightInches = inches(heightFeet, heightRemainder, 16, "Height");
         lengthInches = inches(lengthFeet, lengthRemainder, 26, "Overall length");
-        if (weight <= 0) {
-            throw new IllegalArgumentException("Enter the loaded gross weight in pounds.");
+        if (loadedPounds <= 0) {
+            throw new IllegalArgumentException("Enter the actual loaded weight in pounds.");
         }
-        grossPounds = weight;
+        if (ratedPounds <= 0) {
+            throw new IllegalArgumentException("Enter the gross vehicle weight rating (GVWR) in pounds.");
+        }
+        if (loadedPounds > ratedPounds) {
+            throw new IllegalArgumentException("Actual loaded weight exceeds the truck's GVWR.");
+        }
+        this.loadedPounds = loadedPounds;
+        this.ratedPounds = ratedPounds;
     }
 
     boolean requiresHeightPermit() {

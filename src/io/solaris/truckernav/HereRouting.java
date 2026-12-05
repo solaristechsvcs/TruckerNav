@@ -10,6 +10,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Map;
 
 final class HereRouting {
     static String preview(String start, String end, TruckProfile truck, String key) throws Exception {
@@ -19,18 +20,17 @@ final class HereRouting {
 
         String origin = locate(start, key);
         String destination = locate(end, key);
-        Uri request = Uri.parse("https://router.hereapi.com/v8/routes").buildUpon()
+        Uri.Builder request = Uri.parse("https://router.hereapi.com/v8/routes").buildUpon()
                 .appendQueryParameter("apiKey", key)
                 .appendQueryParameter("transportMode", "truck")
                 .appendQueryParameter("origin", origin)
                 .appendQueryParameter("destination", destination)
-                .appendQueryParameter("vehicle[height]", String.valueOf((int) Math.ceil(truck.heightInches * 2.54)))
-                .appendQueryParameter("vehicle[length]", String.valueOf((int) Math.ceil(truck.lengthInches * 2.54)))
-                .appendQueryParameter("vehicle[grossWeight]", String.valueOf((int) Math.ceil(truck.grossPounds * 0.45359237)))
-                .appendQueryParameter("return", "summary,actions,instructions")
-                .build();
+                .appendQueryParameter("return", "summary,actions,instructions");
+        for (Map.Entry<String, String> parameter : HereTruckParameters.forProfile(truck).entrySet()) {
+            request.appendQueryParameter(parameter.getKey(), parameter.getValue());
+        }
 
-        JSONObject response = fetch(request);
+        JSONObject response = fetch(request.build());
         rejectRestrictions(response);
         JSONArray routes = response.getJSONArray("routes");
         if (routes.length() == 0) {
