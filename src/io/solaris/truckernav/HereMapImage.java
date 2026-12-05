@@ -2,12 +2,12 @@ package io.solaris.truckernav;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.net.Uri;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.UUID;
 
 final class HereMapImage {
     final Bitmap bitmap;
@@ -19,21 +19,17 @@ final class HereMapImage {
     }
 
     static HereMapImage load(MapViewport wanted, int width, int height, String key) throws IOException {
-        Uri endpoint = Uri.parse("https://image.maps.hereapi.com/mia/v3/base/mc").buildUpon()
-                .appendPath(wanted.bbox()).appendPath(width + "x" + height).appendPath("png8")
-                .appendQueryParameter("apiKey", key).appendQueryParameter("copyright", "true").build();
-        HttpURLConnection connection = (HttpURLConnection) new URL(endpoint.toString()).openConnection();
+        UUID reference = UUID.randomUUID();
+        HttpURLConnection connection = (HttpURLConnection) new URL(
+                HereMapRequest.url(wanted, width, height, key)).openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(7500);
             connection.setReadTimeout(8500);
             connection.setRequestProperty("Accept", "image/png");
+            connection.setRequestProperty("X-Request-ID", reference.toString());
             int status = connection.getResponseCode();
-            if (status == 401 || status == 403) {
-                throw new IOException("Street map unavailable: this key needs HERE Map Image API access.");
-            }
-            if (status == 429) throw new IOException("HERE map request limit reached. Showing route only.");
-            if (status != 200) throw new IOException("HERE street map unavailable (HTTP " + status + ").");
+            if (status != 200) throw new IOException(HereMapRequest.error(status, reference));
             final MapViewport actual;
             try {
                 actual = MapViewport.fromHeaders(connection.getHeaderField("Viewport-Bottom-Left"),

@@ -52,7 +52,8 @@ The route sketch requires no additional API call. **Load HERE street map**
 adds street names and roads via the HERE Map Image API, if enabled for your
 key. This is optional and may use your map quota. Follow mode requests map
 images in chunks along the planned route, not with raw GPS fixes. Failed
-map images do not stop the route line or guidance. See [HERE map data
+map images do not stop the route line or guidance. If the map fails, share
+the status and map request ID shown by the app, not your API key. See [HERE map data
 notices](https://legal.here.com/en-gb/terms/general-content-supplier-terms-and-notices).
 
 ## Data and routing

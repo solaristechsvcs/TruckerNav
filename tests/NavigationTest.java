@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public final class NavigationTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         List<NavigationRoute.Point> decoded = FlexiblePolyline.decode("BFoz5xJ67i1B1B7PzIhaxL7Y");
         check(decoded.size() == 4, "HERE example length");
         check(Math.abs(decoded.get(0).lat - 50.10228) < 1e-6, "HERE example first latitude");
@@ -91,6 +91,16 @@ public final class NavigationTest {
             MapViewport.fromHeaders(null, "Lat: 41.0, Lon: -78.0");
             throw new AssertionError("Street image without confirmed viewport accepted");
         } catch (IllegalArgumentException expected) { }
+        java.net.URI uri = new java.net.URI(HereMapRequest.url(street, 600, 400, "fake&sample=key+ %"));
+        check("image.maps.hereapi.com".equals(uri.getHost()), "HERE map hostname");
+        check(uri.getRawPath().endsWith("/bbox:-79.00000000,40.00000000,-78.00000000,41.00000000/600x400/png"),
+                "matches HERE bbox image request path");
+        check("apiKey=fake%26sample%3Dkey%2B+%25".equals(uri.getRawQuery()),
+                "key is escaped and no unsupported copyright parameter is sent");
+        java.util.UUID ref = java.util.UUID.fromString("9e8cefcb-f635-44ef-8d32-c7a19f303f0b");
+        check(!HereMapRequest.error(400, ref).contains("this key")
+                && HereMapRequest.error(400, ref).contains(ref.toString()), "400 is a request error with safe reference");
+        check(HereMapRequest.error(403, ref).contains("Map Image API access"), "403 distinguishes access");
         System.out.println("Passed: HERE geometry and synthetic GPS replay, including deviation and arrival.");
     }
 
