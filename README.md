@@ -10,12 +10,15 @@ actual loaded weight greater than the GVWR.
 
 ## Try live guidance as a passenger
 
-1. While parked at the beginning of a short route you know, enter the
-   measured truck details, a Pennsylvania destination address, and your HERE
-   key with Geocoding and Search and Routing v8 enabled.
+1. While parked at the beginning of a short route you know, enter your
+   Pennsylvania destination in **Plan a trip**. Open **Edit truck profile**
+   to enter and save the measured truck details, then tap **Add HERE API key**
+   and enter a key with Geocoding and Search and Routing v8 enabled.
 2. Tap **Use my location**, grant **Precise** location while using the app,
    and wait for **GPS start ready**. Alternatively, enter a start address.
-   Tap **Preview truck route**, then **Start GPS test**. The live screen
+   Tap **Preview truck route** to see distance, estimated time, route checks,
+   and the map. Tap **Show turn list** for all directions or **Start GPS test**
+   for live guidance. The live screen
    distinguishes unavailable GPS from a parking-area start or a GPS position
    that doesn't match the mapped road. GPS start confirmed means the phone
    is still near the chosen start; live turns wait for a road match. The test button is shown only for a route

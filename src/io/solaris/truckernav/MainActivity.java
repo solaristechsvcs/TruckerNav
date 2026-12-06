@@ -29,7 +29,11 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService mapWorker = Executors.newSingleThreadExecutor();
     private LinearLayout content;
-    private TextView result;
+    private TextView result, routeOverview, routeDetails, truckSummary;
+    private Button truckToggle, keyToggle, detailsToggle;
+    private LinearLayout truckFields, keyFields;
+    private static final int ACCENT = 0xff88e3ce;
+    private static final int MUTED = 0xffb6c9d2;
     private SharedPreferences preferences;
     private EditText heightFeet;
     private EditText heightInches;
@@ -72,7 +76,8 @@ public final class MainActivity extends Activity {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                int keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard));
             } else {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
@@ -82,7 +87,7 @@ public final class MainActivity extends Activity {
         });
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(22), dp(20), dp(22), dp(28));
+        content.setPadding(dp(16), dp(14), dp(16), dp(24));
         content.setFocusableInTouchMode(true);
         setupPanel = content;
         LinearLayout root = new LinearLayout(this);
@@ -92,68 +97,107 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
 
         text("TruckerNav", 34, true);
-        text("Pennsylvania box truck route preview", 16, false);
-        text("Truck profile", 23, true);
-        heightFeet = field("Loaded height · feet", InputType.TYPE_CLASS_NUMBER, "heightFeet");
-        heightInches = field("Loaded height · inches", InputType.TYPE_CLASS_NUMBER, "heightInches");
-        lengthFeet = field("Bumper-to-bumper length · feet", InputType.TYPE_CLASS_NUMBER, "lengthFeet");
-        lengthInches = field("Bumper-to-bumper length · inches", InputType.TYPE_CLASS_NUMBER, "lengthInches");
-        loadedWeight = field("Actual loaded weight · pounds", InputType.TYPE_CLASS_NUMBER, "weight");
-        ratedWeight = field("Gross vehicle weight rating (GVWR) · pounds",
-                InputType.TYPE_CLASS_NUMBER, "ratedWeight");
-        text("Use the manufacturer's GVWR, usually on the driver-door label.", 13, false);
-        Button save = button("Save truck profile");
+        text("Pennsylvania box truck navigation", 15, false).setTextColor(MUTED);
 
+        LinearLayout tripCard = card(setupPanel);
+        content = tripCard;
         text("Plan a trip", 23, true);
-        origin = field("Start street address, city, PA ZIP", InputType.TYPE_CLASS_TEXT, null);
-        useLocation = button("Use my location");
-        useAddress = button("Use street address instead");
+        origin = field("Starting address", InputType.TYPE_CLASS_TEXT, null);
+        origin.setHint("Street, city, PA ZIP");
+        useLocation = secondary("Use my location");
+        useAddress = secondary("Enter a starting address");
         useAddress.setVisibility(View.GONE);
-        locationStatus = text("If selected, your GPS start is sent to HERE when you preview the route.", 13, false);
+        locationStatus = text("GPS starts are sent to HERE when you preview.", 13, false);
+        locationStatus.setTextColor(MUTED);
         locationStatus.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
         useLocation.setOnClickListener(view -> requestStartLocation());
         useAddress.setOnClickListener(view -> resetGpsStart());
-        EditText destination = field("Destination street address, city, PA ZIP", InputType.TYPE_CLASS_TEXT, null);
-        EditText key = field("HERE API key · used for this session",
+        EditText destination = field("Destination", InputType.TYPE_CLASS_TEXT, null);
+        destination.setHint("Street, city, PA ZIP");
+
+        LinearLayout truckCard = card(setupPanel);
+        content = truckCard;
+        text("Truck profile", 20, true);
+        truckSummary = text("", 14, false);
+        truckSummary.setTextColor(MUTED);
+        truckToggle = secondary("Edit truck profile");
+        truckFields = column(truckCard);
+        content = truckFields;
+        text("Loaded height", 15, true);
+        EditText[] height = dimension("Loaded height", "height");
+        heightFeet = height[0];
+        heightInches = height[1];
+        text("Bumper-to-bumper length", 15, true);
+        EditText[] length = dimension("Overall length", "length");
+        lengthFeet = length[0];
+        lengthInches = length[1];
+        content = truckFields;
+        loadedWeight = field("Actual loaded weight (lb)", InputType.TYPE_CLASS_NUMBER, "weight");
+        ratedWeight = field("Manufacturer’s GVWR (lb)", InputType.TYPE_CLASS_NUMBER, "ratedWeight");
+        text("Find the GVWR on the driver-door label.", 13, false).setTextColor(MUTED);
+        Button save = button("Save truck profile");
+        truckToggle.setOnClickListener(view -> showTruckFields(truckFields.getVisibility() != View.VISIBLE));
+        refreshTruckSummary();
+        showTruckFields(!preferences.contains("ratedWeight"));
+
+        LinearLayout connectionCard = card(setupPanel);
+        content = connectionCard;
+        keyToggle = secondary("Add HERE API key");
+        keyFields = column(connectionCard);
+        content = keyFields;
+        EditText key = field("HERE API key",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, null);
         key.setSaveEnabled(false);
+        text("Used for routing and optional street maps. Enter it once each session.", 13, false)
+                .setTextColor(MUTED);
+        keyFields.setVisibility(View.GONE);
+        keyToggle.setOnClickListener(view -> showKeyFields(key, keyFields.getVisibility() != View.VISIBLE));
+        content = setupPanel;
         Button plan = button("Preview truck route");
-        previewMapPanel = new LinearLayout(this);
-        previewMapPanel.setOrientation(LinearLayout.VERTICAL);
+        result = text("", 16, false);
+        result.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
+        result.setVisibility(View.GONE);
+        previewMapPanel = card(setupPanel);
         previewMapPanel.setVisibility(View.GONE);
-        setupPanel.addView(previewMapPanel);
         content = previewMapPanel;
-        text("Route map", 21, true);
+        text("Route preview", 23, true);
+        routeOverview = text("", 16, false);
         TextView previewMapStatus = new TextView(this);
         previewMap = addMap(previewMapStatus, 245);
-        previewStreet = button("Load HERE street map");
+        previewStreet = secondary("Load HERE street map");
         previewStreet.setOnClickListener(view -> toggleStreetMap());
         mapNotices();
-        content = setupPanel;
         startGuidance = button("Start GPS test");
-        startReplay = button("Replay route while parked");
+        startReplay = secondary("Replay route while parked");
         showGuidanceChoices(false);
         startReplay.setOnClickListener(view -> startGuidanceScreen(true));
-        result = text("", 17, false);
-        result.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
+        detailsToggle = secondary("Show turn list");
+        routeDetails = text("", 16, false);
+        routeDetails.setVisibility(View.GONE);
+        detailsToggle.setOnClickListener(view -> {
+            boolean open = routeDetails.getVisibility() != View.VISIBLE;
+            routeDetails.setVisibility(open ? View.VISIBLE : View.GONE);
+            detailsToggle.setText(open ? "Hide turn list" : "Show turn list");
+        });
 
         guidancePanel = new LinearLayout(this);
         guidancePanel.setOrientation(LinearLayout.VERTICAL);
-        guidancePanel.setPadding(dp(22), dp(20), dp(22), dp(28));
+        guidancePanel.setPadding(dp(16), dp(14), dp(16), dp(24));
         guidancePanel.setVisibility(View.GONE);
         root.addView(guidancePanel);
         content = guidancePanel;
         guidanceTitle = text("", 27, true);
         guidanceNotice = text("", 15, false);
-        liveResult = text("", 23, true);
+        liveResult = text("", 28, true);
+        liveResult.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView liveMapStatus = new TextView(this);
         liveMap = addMap(liveMapStatus, 290);
-        cameraMode = button("Show full route");
+        cameraMode = secondary("Show full route");
         cameraMode.setOnClickListener(view -> {
             liveMap.setFollow(!liveMap.follows());
             cameraMode.setText(liveMap.follows() ? "Show full route" : "Follow route");
         });
-        liveStreet = button("Load HERE street map");
+        liveStreet = secondary("Load HERE street map");
         liveStreet.setOnClickListener(view -> toggleStreetMap());
         endGuidance = button("End test");
         endGuidance.setOnClickListener(view -> stopGuidance("Test ended."));
@@ -165,6 +209,8 @@ public final class MainActivity extends Activity {
                 @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
                     tripChanged();
+                    if (field != origin && field != destination && field != key) refreshTruckSummary();
+                    if (field == key) updateKeyLabel(key);
                 }
                 @Override public void afterTextChanged(android.text.Editable text) {}
             });
@@ -188,6 +234,9 @@ public final class MainActivity extends Activity {
                         .putInt("lengthInches", truck.lengthInches % 12)
                         .putInt("weight", truck.loadedPounds)
                         .putInt("ratedWeight", truck.ratedPounds).apply();
+                refreshTruckSummary();
+                showTruckFields(false);
+                hideKeyboard();
                 String message = truck.requiresHeightPermit()
                         ? "Profile saved. A permit route is required above 13 ft 6 in."
                         : "Truck profile saved.";
@@ -208,19 +257,38 @@ public final class MainActivity extends Activity {
                 if (selectedStart != null && !selectedStart.usableForPreview(SystemClock.elapsedRealtime())) {
                     throw new IllegalArgumentException("GPS start is stale. Tap Refresh my location before previewing.");
                 }
-                TruckProfile truck = profile();
+                TruckProfile truck;
+                try {
+                    truck = profile();
+                } catch (IllegalArgumentException error) {
+                    showTruckFields(true);
+                    throw error;
+                }
                 if (truck.requiresHeightPermit()) {
                     throw new IllegalArgumentException("Above 13 ft 6 in. Use your approved permit route.");
                 }
                 String start = value(origin);
                 String end = value(destination);
                 String credential = value(key);
-                if ((selectedStart == null && start.isEmpty()) || end.isEmpty() || credential.isEmpty()) {
-                    throw new IllegalArgumentException("Choose a GPS start or enter a start address, then enter a Pennsylvania destination and HERE key.");
+                if (selectedStart == null && start.isEmpty()) {
+                    origin.requestFocus();
+                    throw new IllegalArgumentException("Choose a GPS start or enter a starting address.");
                 }
+                if (end.isEmpty()) {
+                    destination.requestFocus();
+                    throw new IllegalArgumentException("Enter a Pennsylvania destination address.");
+                }
+                if (credential.isEmpty()) {
+                    showKeyFields(key, true);
+                    throw new IllegalArgumentException("Enter your HERE API key to preview the route.");
+                }
+                showTruckFields(false);
+                showKeyFields(key, false);
+                hideKeyboard();
                 final int requestRevision = inputRevision;
                 plan.setEnabled(false);
-                result.setText("Checking truck restrictions and comparing route bends…");
+                plan.setText("Checking route…");
+                showStatus("Checking truck restrictions and comparing route bends…");
                 worker.execute(() -> {
                     String message;
                     NavigationRoute route = null;
@@ -247,6 +315,7 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (!isDestroyed()) {
                             plan.setEnabled(true);
+                            plan.setText("Preview truck route");
                             boolean current = requestRevision == inputRevision;
                             plannedRoute = current ? completedRoute : null;
                             plannedGpsStart = plannedRoute == null ? null : selectedStart;
@@ -257,14 +326,19 @@ public final class MainActivity extends Activity {
                                 updateStreetButtons();
                             }
                             showGuidanceChoices(plannedRoute != null && plannedRoute.canGuide());
-                            result.setText(current ? preview : "Trip details changed. Preview the route again.");
+                            if (plannedRoute != null) {
+                                showRouteDetails(preview);
+                                showStatus("");
+                            } else {
+                                showStatus(current ? preview : "Trip details changed. Preview the route again.");
+                            }
                             View completed = plannedRoute == null ? result : previewMapPanel;
                             completed.post(() -> completed.requestRectangleOnScreen(new android.graphics.Rect(0, 0, 1, dp(48))));
                         }
                     });
                 });
             } catch (IllegalArgumentException error) {
-                result.setText(error.getMessage());
+                showStatus(error.getMessage());
             }
         });
     }
@@ -275,7 +349,7 @@ public final class MainActivity extends Activity {
             plannedRoute = null;
             clearPreviewMap();
             showGuidanceChoices(false);
-            result.setText("Trip details changed. Preview the route again.");
+            showStatus("Trip details changed. Preview the route again.");
         }
     }
 
@@ -345,7 +419,7 @@ public final class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             startGps();
         } else {
-            result.setText("The GPS test needs precise location while the app is open.");
+            showStatus("The GPS test needs precise location while the app is open.");
         }
     }
 
@@ -416,10 +490,10 @@ public final class MainActivity extends Activity {
 
     private void startGuidanceScreen(boolean replay) {
         if (guidance != null || plannedRoute == null || !plannedRoute.canGuide()) return;
-        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
-                .hideSoftInputFromWindow(scroll.getWindowToken(), 0);
+        hideKeyboard();
         guidanceReplay = replay;
         setupPanel.setVisibility(View.GONE);
+        liveResult.setText("");
         guidanceTitle.setText(replay ? "TruckerNav · Route replay" : "TruckerNav · GPS test");
         guidanceNotice.setText(replay ? "Simulation only. Keep parked. Directions are not based on your location."
                 : "Test as a passenger on a known route. Follow posted signs. Keep this screen open; no automatic rerouting.");
@@ -462,7 +536,7 @@ public final class MainActivity extends Activity {
         guidancePanel.setVisibility(View.GONE);
         setupPanel.setVisibility(View.VISIBLE);
         showGuidanceChoices(plannedRoute != null && plannedRoute.canGuide());
-        result.setText(plannedRoute == null ? message : message + "\n\n" + plannedRoute.preview);
+        showStatus(message);
         result.post(() -> result.requestRectangleOnScreen(new android.graphics.Rect(0, 0, 1, dp(44))));
     }
 
@@ -489,6 +563,103 @@ public final class MainActivity extends Activity {
 
     private static String value(EditText field) {
         return field.getText().toString().trim();
+    }
+
+    private void showStatus(String message) {
+        result.setText(message);
+        result.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void showRouteDetails(String preview) {
+        int start = preview.indexOf("\n• ");
+        int end = start < 0 ? -1 : preview.indexOf("\n\n", start);
+        String notices = start < 0 ? preview : preview.substring(0, start).trim();
+        if (end >= 0) notices += preview.substring(end);
+        routeOverview.setText(notices);
+        routeDetails.setText(start < 0 ? "" : preview.substring(start, end < 0 ? preview.length() : end).trim());
+        routeDetails.setVisibility(View.GONE);
+        detailsToggle.setVisibility(start < 0 ? View.GONE : View.VISIBLE);
+        detailsToggle.setText("Show turn list");
+    }
+
+    private void showTruckFields(boolean open) {
+        truckFields.setVisibility(open ? View.VISIBLE : View.GONE);
+        truckToggle.setText(open ? "Hide truck profile" : "Edit truck profile");
+    }
+
+    private void refreshTruckSummary() {
+        try {
+            TruckProfile truck = profile();
+            truckSummary.setText(String.format(java.util.Locale.US,
+                    "%d ft %d in high · %d ft %d in long\n%,d lb loaded · %,d lb GVWR%s",
+                    truck.heightInches / 12, truck.heightInches % 12, truck.lengthInches / 12,
+                    truck.lengthInches % 12, truck.loadedPounds, truck.ratedPounds,
+                    truck.requiresHeightPermit() ? "\nPermit route required" : ""));
+        } catch (IllegalArgumentException error) {
+            truckSummary.setText("Enter height, overall length, loaded weight, and GVWR.");
+        }
+    }
+
+    private void showKeyFields(EditText key, boolean open) {
+        keyFields.setVisibility(open ? View.VISIBLE : View.GONE);
+        updateKeyLabel(key);
+        if (open) key.requestFocus();
+    }
+
+    private void updateKeyLabel(EditText key) {
+        keyToggle.setText(keyFields.getVisibility() == View.VISIBLE ? "Hide HERE settings"
+                : value(key).isEmpty() ? "Add HERE API key" : "Edit HERE API key");
+    }
+
+    private void hideKeyboard() {
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(scroll.getWindowToken(), 0);
+    }
+
+    private LinearLayout column(LinearLayout parent) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(panel);
+        return panel;
+    }
+
+    private LinearLayout card(LinearLayout parent) {
+        LinearLayout panel = column(parent);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
+        layout.topMargin = dp(12);
+        panel.setLayoutParams(layout);
+        panel.setPadding(dp(14), dp(5), dp(14), dp(12));
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setColor(0xff1c2a34);
+        background.setCornerRadius(dp(16));
+        panel.setBackground(background);
+        return panel;
+    }
+
+    private EditText[] dimension(String label, String key) {
+        LinearLayout group = new LinearLayout(this);
+        content.addView(group);
+        LinearLayout feet = column(group);
+        LinearLayout inches = column(group);
+        LinearLayout.LayoutParams feetWidth = new LinearLayout.LayoutParams(0, -2, 1);
+        feetWidth.rightMargin = dp(9);
+        feet.setLayoutParams(feetWidth);
+        inches.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        content = feet;
+        EditText ft = field("Feet", InputType.TYPE_CLASS_NUMBER, key + "Feet");
+        ft.setContentDescription(label + " in feet");
+        content = inches;
+        EditText in = field("Inches", InputType.TYPE_CLASS_NUMBER, key + "Inches");
+        in.setContentDescription(label + " in inches");
+        content = truckFields;
+        return new EditText[]{ft, in};
+    }
+
+    private Button secondary(String label) {
+        Button button = button(label);
+        button.setTextColor(0xffe9f0f4);
+        button.setBackgroundTintList(ColorStateList.valueOf(0xff324653));
+        return button;
     }
 
     private TextView text(String value, int size, boolean bold) {
@@ -524,8 +695,9 @@ public final class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
+        button.setMinHeight(dp(52));
         button.setTextColor(Color.rgb(12, 27, 31));
-        button.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(118, 216, 202)));
+        button.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
         content.addView(button);
         return button;
     }
