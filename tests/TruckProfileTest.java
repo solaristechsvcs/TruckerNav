@@ -25,7 +25,9 @@ public final class TruckProfileTest {
         check(new TruckProfile(13, 7, 26, 0, 16_000, 26_000).requiresHeightPermit(), "13 ft 7 in blocked");
         check(new TruckProfile(16, 0, 26, 0, 16_000, 26_000).requiresHeightPermit(), "16 ft profile needs permit");
         rejects(() -> new TruckProfile(16, 1, 26, 0, 16_000, 26_000));
-        rejects(() -> new TruckProfile(12, 0, 26, 1, 16_000, 26_000));
+        TruckProfile longTruck = new TruckProfile(12, 0, 85, 0, 16_000, 26_000);
+        check(longTruck.lengthInches == 1020, "85 ft allowed");
+        rejects(() -> new TruckProfile(12, 0, 85, 1, 16_000, 26_000));
         rejects(() -> new TruckProfile(12, 0, 26, 0, 0, 26_000));
         rejects(() -> new TruckProfile(12, 0, 26, 0, 16_000, 0));
         rejects(() -> new TruckProfile(12, 0, 26, 0, 26_001, 26_000));

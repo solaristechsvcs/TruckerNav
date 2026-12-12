@@ -3,7 +3,7 @@
 Android 8.0+ route previews and an experimental foreground GPS test for
 Pennsylvania box trucks. Save loaded height, actual loaded weight, gross
 vehicle weight rating (GVWR), and bumper-to-bumper length on the device.
-Profiles accept heights up to 16 ft and overall lengths up to 26 ft. Standard
+Profiles accept heights up to 16 ft and overall lengths up to 85 ft. Standard
 routing is blocked above 13 ft 6 in pending a permit-routing workflow.
 Enter the manufacturer's GVWR, not payload capacity. The app rejects an
 actual loaded weight greater than the GVWR.
@@ -16,6 +16,9 @@ actual loaded weight greater than the GVWR.
    and enter a key with Geocoding and Search and Routing v8 enabled.
 2. Tap **Use my location**, grant **Precise** location while using the app,
    and wait for **GPS start ready**. Alternatively, enter a start address.
+   For a multi-stop trip, tap **Add optional stop** for each intermediate
+   Pennsylvania address. Stops are visited in the order shown, followed
+   by the final destination. A trip can have zero intermediate stops.
    Tap **Preview truck route** to see distance, estimated time, route checks,
    and the map. Tap **Show turn list** for all directions or **Start GPS test**
    for live guidance. The live screen

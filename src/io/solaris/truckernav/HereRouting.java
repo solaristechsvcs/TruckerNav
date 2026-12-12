@@ -9,19 +9,24 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
 final class HereRouting {
-    static NavigationRoute preview(String start, StartFix gpsStart, String end, TruckProfile truck, String key, ClearanceIndex clearance) throws Exception {
+    static NavigationRoute preview(String start, StartFix gpsStart, List<String> stops, String end, TruckProfile truck, String key, ClearanceIndex clearance) throws Exception {
         if (truck.requiresHeightPermit()) {
             throw new IOException("A permit route is required above 13 ft 6 in.");
         }
 
         String origin = gpsStart == null ? locate(start, key, "Start address lookup") : verifyGpsStart(gpsStart, key);
+        List<String> via = new ArrayList<>();
+        for (int i = 0; i < stops.size(); i++) {
+            via.add(locate(stops.get(i), key, "Stop " + (i + 1) + " address lookup"));
+        }
         String destination = locate(end, key, "Destination address lookup");
-        List<NavigationRoute> routes = calculate(origin, destination, truck, key, "");
+        List<NavigationRoute> routes = calculate(origin, destination, via, truck, key, "");
         List<RouteHazards.Candidate> evaluated = RouteHazards.evaluate(routes, clearance, truck.heightInches);
         if (evaluated.isEmpty()) throw new IOException("HERE could not confirm a truck route entirely within Pennsylvania.");
         RouteHazards.Candidate chosen = RouteHazards.findBest(routes, clearance, truck.heightInches);
@@ -30,7 +35,7 @@ final class HereRouting {
             String areas = RouteHazards.clearanceAreas(evaluated);
             ClearanceIndex.Conflict first = evaluated.get(0).conflicts.get(0);
             if (!areas.isEmpty()) {
-                chosen = tryDetour(origin, destination, truck, key, clearance, areas);
+                chosen = tryDetour(origin, destination, via, truck, key, clearance, areas);
                 detour = chosen != null;
             }
             if (chosen == null) {
@@ -40,7 +45,7 @@ final class HereRouting {
         } else if (chosen.score() > 0) {
             String areas = RouteHazards.bendAreas(chosen);
             if (!areas.isEmpty()) {
-                RouteHazards.Candidate smoother = tryDetour(origin, destination, truck, key, clearance, areas);
+                RouteHazards.Candidate smoother = tryDetour(origin, destination, via, truck, key, clearance, areas);
                 long allowance = Math.max(180, Math.round(chosen.route.seconds * 0.30));
                 if (smoother != null && smoother.score() < chosen.score()
                         && smoother.route.seconds <= chosen.route.seconds + allowance) {
@@ -69,10 +74,10 @@ final class HereRouting {
         return new NavigationRoute(preview, route.points, route.turns, route.pennsylvania, route.seconds);
     }
 
-    private static RouteHazards.Candidate tryDetour(String origin, String destination, TruckProfile truck, String key,
+    private static RouteHazards.Candidate tryDetour(String origin, String destination, List<String> via, TruckProfile truck, String key,
                                                     ClearanceIndex clearance, String areas) {
         try {
-            return RouteHazards.findBest(calculate(origin, destination, truck, key, areas),
+            return RouteHazards.findBest(calculate(origin, destination, via, truck, key, areas),
                     clearance, truck.heightInches);
         } catch (Exception ignored) {
             // A navigation preview is never based on a failed or unchecked detour.
@@ -80,18 +85,19 @@ final class HereRouting {
         }
     }
 
-    private static List<NavigationRoute> calculate(String origin, String destination, TruckProfile truck,
+    private static List<NavigationRoute> calculate(String origin, String destination, List<String> via, TruckProfile truck,
                                                    String key, String areas) throws Exception {
         Uri.Builder request = Uri.parse("https://router.hereapi.com/v8/routes").buildUpon()
                 .appendQueryParameter("apiKey", key)
                 .appendQueryParameter("transportMode", "truck")
                 .appendQueryParameter("origin", origin)
                 .appendQueryParameter("destination", destination);
+        for (String stop : via) request.appendQueryParameter("via", stop);
         for (Map.Entry<String, String> parameter : HereTruckParameters.forPreview(truck).entrySet()) {
             request.appendQueryParameter(parameter.getKey(), parameter.getValue());
         }
         if (!areas.isEmpty()) request.appendQueryParameter("avoid[areas]", areas);
-        return HereRouteResponse.readCandidates(fetch(request.build(), "Truck route calculation"));
+        return HereRouteResponse.readCandidates(fetch(request.build(), "Truck route calculation"), via.size());
     }
 
     private static String verifyGpsStart(StartFix fix, String key) throws Exception {
@@ -122,14 +128,14 @@ final class HereRouting {
                 .build();
         JSONArray items = fetch(request, stage).getJSONArray("items");
         if (items.length() == 0) {
-            throw new IOException("Address not found. Enter a street address, city, and PA ZIP code.");
+            throw new IOException(stage + ": address not found. Enter a street address, city, and PA ZIP code.");
         }
         JSONObject place = items.getJSONObject(0);
         if (!"PA".equals(place.getJSONObject("address").optString("stateCode"))) {
-            throw new IOException("Both addresses must resolve to Pennsylvania.");
+            throw new IOException(stage + ": the address must resolve to Pennsylvania.");
         }
         if (!"houseNumber".equals(place.optString("resultType"))) {
-            throw new IOException("Enter a complete street address for both stops.");
+            throw new IOException(stage + ": enter a complete street address.");
         }
         JSONObject point = place.getJSONObject("position");
         return point.getDouble("lat") + "," + point.getDouble("lng");

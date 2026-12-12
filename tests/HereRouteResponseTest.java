@@ -30,6 +30,23 @@ public final class HereRouteResponseTest {
         check(HereRouteResponse.readCandidates(new JSONObject().put("routes", new JSONArray().put(a).put(b))).size() == 1,
                 "restriction notices discard the affected candidate without discarding the clean alternative");
         rejects(section("car", "PA"));
+        JSONObject first = section("truck", "PA").put("polyline", "BFgwk0H_37vOAoGAoGAoG");
+        JSONObject second = section("truck", "PA").put("polyline", "BFgwk0Hnl7vOAoGAoGAoG");
+        JSONObject multi = new JSONObject().put("routes", new JSONArray().put(
+                new JSONObject().put("sections", new JSONArray().put(first).put(second))));
+        NavigationRoute withStop = HereRouteResponse.readCandidates(multi, 1).get(0);
+        check(withStop.canGuide(), "joined sections support guidance");
+        check(withStop.preview.contains("Arrive at stop 1."), "intermediate stop shown in preview");
+        check(withStop.turns.stream().anyMatch(turn -> "stop".equals(turn.kind)),
+                "intermediate arrival retained as a separate kind");
+        check(withStop.turns.stream().filter(turn -> "arrive".equals(turn.kind)).count() == 1,
+                "only the final destination ends the trip");
+        try {
+            HereRouteResponse.readCandidates(multi, 2);
+            throw new AssertionError("A route missing a requested stop was accepted");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("confirm all requested stops"), "missing stop reported");
+        }
         System.out.println("Passed: HERE response fixture, state verification, and restricted-route blocking.");
     }
 

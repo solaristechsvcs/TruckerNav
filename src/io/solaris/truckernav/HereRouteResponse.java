@@ -13,6 +13,10 @@ final class HereRouteResponse {
     }
 
     static List<NavigationRoute> readCandidates(JSONObject response) throws Exception {
+        return readCandidates(response, 0);
+    }
+
+    static List<NavigationRoute> readCandidates(JSONObject response, int stopCount) throws Exception {
         rejectRestrictions(response);
         JSONArray routes = response.optJSONArray("routes");
         if (routes == null || routes.length() == 0) throw new IOException("No truck route was returned.");
@@ -20,7 +24,7 @@ final class HereRouteResponse {
         Exception rejected = null;
         for (int i = 0; i < routes.length(); i++) {
             try {
-                candidates.add(readRoute(routes.getJSONObject(i)));
+                candidates.add(readRoute(routes.getJSONObject(i), stopCount));
             } catch (Exception error) {
                 if (rejected == null) rejected = error;
             }
@@ -32,9 +36,12 @@ final class HereRouteResponse {
         return candidates;
     }
 
-    private static NavigationRoute readRoute(JSONObject route) throws Exception {
+    private static NavigationRoute readRoute(JSONObject route, int stopCount) throws Exception {
         rejectRestrictions(route);
         JSONArray sections = route.getJSONArray("sections");
+        if (stopCount > 0 && sections.length() != stopCount + 1) {
+            throw new IOException("HERE could not confirm all requested stops.");
+        }
         long meters = 0, seconds = 0;
         boolean allPennsylvania = true, allTurns = true;
         List<NavigationRoute.Point> points = new ArrayList<>();
@@ -61,19 +68,29 @@ final class HereRouteResponse {
             points.addAll(segment);
 
             JSONArray actions = section.getJSONArray("actions");
+            boolean stopArrival = false;
             if (actions.length() == 0) allTurns = false;
             for (int step = 0; step < actions.length(); step++) {
                 JSONObject action = actions.getJSONObject(step);
                 String instruction = action.optString("instruction").trim();
                 String kind = action.optString("action");
                 int offset = action.optInt("offset", -1);
+                boolean intermediateArrival = i + 1 < sections.length() && "arrive".equals(kind);
+                if (stopCount > 0 && intermediateArrival && offset == segment.size() - 1) {
+                    kind = "stop";
+                    instruction = "Arrive at stop " + (i + 1) + ".";
+                    stopArrival = true;
+                }
                 if (!instruction.isEmpty()) directions.append("• ").append(instruction).append('\n');
                 if (kind.isEmpty() || offset < 0 || offset >= segment.size() || instruction.isEmpty()) {
                     allTurns = false;
                 } else if (!(i > 0 && "depart".equals(kind))
-                        && !(i + 1 < sections.length() && "arrive".equals(kind))) {
+                        && (!intermediateArrival || "stop".equals(kind))) {
                     turns.add(new NavigationRoute.Turn(start + offset, kind, instruction));
                 }
+            }
+            if (stopCount > 0 && i < stopCount && !stopArrival) {
+                throw new IOException("HERE could not confirm arrival at stop " + (i + 1) + ".");
             }
         }
         if (seconds <= 0 || meters <= 0) throw new IOException("The provider returned an invalid route summary.");

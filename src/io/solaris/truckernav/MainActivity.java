@@ -22,6 +22,8 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -56,6 +58,8 @@ public final class MainActivity extends Activity {
     private StartFix gpsStart;
     private Button useLocation, useAddress;
     private EditText origin;
+    private LinearLayout stopList;
+    private final List<EditText> stopFields = new ArrayList<>();
     private TextView locationStatus;
     private LinearLayout previewMapPanel;
     private RouteMapView previewMap, liveMap;
@@ -112,7 +116,14 @@ public final class MainActivity extends Activity {
         locationStatus.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
         useLocation.setOnClickListener(view -> requestStartLocation());
         useAddress.setOnClickListener(view -> resetGpsStart());
-        EditText destination = field("Destination", InputType.TYPE_CLASS_TEXT, null);
+        stopList = column(tripCard);
+        content = tripCard;
+        secondary("Add optional stop").setOnClickListener(view -> addStop("", true));
+        ArrayList<String> savedStops = state == null ? null : state.getStringArrayList("stops");
+        if (savedStops != null) {
+            for (String address : savedStops) addStop(address, false);
+        }
+        EditText destination = field("Final destination", InputType.TYPE_CLASS_TEXT, null);
         destination.setHint("Street, city, PA ZIP");
 
         LinearLayout truckCard = card(setupPanel);
@@ -127,7 +138,7 @@ public final class MainActivity extends Activity {
         EditText[] height = dimension("Loaded height", "height");
         heightFeet = height[0];
         heightInches = height[1];
-        text("Bumper-to-bumper length", 15, true);
+        text("Bumper-to-bumper length (up to 85 ft)", 15, true);
         EditText[] length = dimension("Overall length", "length");
         lengthFeet = length[0];
         lengthInches = length[1];
@@ -282,6 +293,17 @@ public final class MainActivity extends Activity {
                     showKeyFields(key, true);
                     throw new IllegalArgumentException("Enter your HERE API key to preview the route.");
                 }
+                List<String> stops = new ArrayList<>();
+                for (int i = 0; i < stopFields.size(); i++) {
+                    EditText field = stopFields.get(i);
+                    String address = value(field);
+                    if (address.isEmpty()) {
+                        field.requestFocus();
+                        throw new IllegalArgumentException("Enter an address for stop " + (i + 1)
+                                + " or remove it.");
+                    }
+                    stops.add(address);
+                }
                 showTruckFields(false);
                 showKeyFields(key, false);
                 hideKeyboard();
@@ -301,7 +323,7 @@ public final class MainActivity extends Activity {
                                 throw new IOException("The bundled clearance file could not be loaded. Preview stopped.");
                             }
                         }
-                        route = HereRouting.preview(start, selectedStart, end, truck, credential, clearance);
+                        route = HereRouting.preview(start, selectedStart, stops, end, truck, credential, clearance);
                         message = route.preview + (route.pennsylvania && !route.canGuide()
                                 ? "\n\nGPS test unavailable for these directions." : "");
                     } catch (IOException error) {
@@ -341,6 +363,52 @@ public final class MainActivity extends Activity {
                 showStatus(error.getMessage());
             }
         });
+    }
+
+    private void addStop(String address, boolean focus) {
+        LinearLayout previous = content;
+        LinearLayout row = column(stopList);
+        content = row;
+        EditText field = field("Stop " + (stopFields.size() + 1), InputType.TYPE_CLASS_TEXT, null);
+        field.setSaveEnabled(false);
+        field.setHint("Street, city, PA ZIP");
+        field.setText(address);
+        stopFields.add(field);
+        Button remove = secondary("Remove stop");
+        remove.setOnClickListener(view -> {
+            stopFields.remove(field);
+            stopList.removeView(row);
+            numberStops();
+            tripChanged();
+        });
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                tripChanged();
+            }
+            @Override public void afterTextChanged(android.text.Editable text) {}
+        });
+        content = previous;
+        numberStops();
+        if (focus) {
+            tripChanged();
+            field.requestFocus();
+        }
+    }
+
+    private void numberStops() {
+        for (int i = 0; i < stopFields.size(); i++) {
+            LinearLayout row = (LinearLayout) stopList.getChildAt(i);
+            ((TextView) row.getChildAt(0)).setText("Stop " + (i + 1));
+            ((Button) row.getChildAt(2)).setContentDescription("Remove stop " + (i + 1));
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        ArrayList<String> stops = new ArrayList<>();
+        for (EditText field : stopFields) stops.add(value(field));
+        state.putStringArrayList("stops", stops);
     }
 
     private void tripChanged() {

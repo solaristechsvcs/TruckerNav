@@ -9,7 +9,7 @@ final class TruckProfile {
     TruckProfile(int heightFeet, int heightRemainder, int lengthFeet, int lengthRemainder,
                  int loadedPounds, int ratedPounds) {
         heightInches = inches(heightFeet, heightRemainder, 16, "Height");
-        lengthInches = inches(lengthFeet, lengthRemainder, 26, "Overall length");
+        lengthInches = inches(lengthFeet, lengthRemainder, 85, "Overall length");
         if (loadedPounds <= 0) {
             throw new IllegalArgumentException("Enter the actual loaded weight in pounds.");
         }
